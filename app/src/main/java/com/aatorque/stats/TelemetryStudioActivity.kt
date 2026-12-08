@@ -170,6 +170,12 @@ class TelemetryStudioActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun obdSelectReal() = ObdRuntime.selectReal(this@TelemetryStudioActivity)
+
+        @JavascriptInterface
+        fun obdTripRevision(): String = ObdTripJournal.revision(this@TelemetryStudioActivity)
+
+        @JavascriptInterface
         fun obdDemo() {
             runOnUiThread {
                 stopService(Intent(this@TelemetryStudioActivity,ObdService::class.java))
