@@ -114,6 +114,9 @@ class StudioCarFragment : CarFragment() {
         fun readSnapshot(): String = StudioProjection.read(context)
 
         @JavascriptInterface
+        fun snapshotRevision(): String = StudioProjection.revision(context)
+
+        @JavascriptInterface
         fun fullUiEnabled(): Boolean = StudioProjection.fullUiEnabled(context)
     }
 }
