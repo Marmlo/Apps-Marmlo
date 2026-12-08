@@ -26,6 +26,13 @@ object ObdRuntime {
     @Synchronized fun publish(token: Long, value: JSONObject) {
         if (valid(token)) frame = value.toString()
     }
+    @Synchronized fun selectReal(c: Context) {
+        if(!prefs(c).getBoolean("real",false)){
+            generation++
+            prefs(c).edit().putBoolean("real",true).commit()
+            frame=status("idle","","Liga o adaptador para receber dados").toString()
+        }
+    }
     @Synchronized fun demo(c: Context) {
         generation++
         prefs(c).edit().putBoolean("real", false).commit()
@@ -54,7 +61,8 @@ object ObdTripJournal {
     }
     @Synchronized fun checkpoint(c: Context, envelope: JSONObject): Boolean = write(active(c),envelope)
     @Synchronized fun recover(c: Context): Boolean {
-        val item = read(active(c)) ?: return true
+        val source=active(c)
+        val item = read(source) ?: return !source.baseFile.exists() && !File(source.baseFile.path+".bak").exists()
         return complete(c,item)
     }
     @Synchronized fun canStart(c: Context): Boolean = recover(c) && pending(c).size < LIMIT
@@ -67,9 +75,11 @@ object ObdTripJournal {
         if (ok) active(c).delete()
         return ok
     }
+    @Synchronized fun revision(c: Context): String = pending(c).sortedBy { it.name }
+        .joinToString("|") { it.name+":"+it.lastModified()+":"+it.length() }
     @Synchronized fun list(c: Context): String {
         val items=JSONArray()
-        for (f in pending(c).sortedBy { it.lastModified() }.take(12)) {
+        for (f in pending(c).sortedBy { it.lastModified() }) {
             read(AtomicFile(f))?.let { items.put(it) }
         }
         return items.toString()
@@ -120,8 +130,8 @@ internal class ObdTrip(private val identity: String, private val powertrain: Str
             sampleAt=seconds
             samples.add(JSONArray().put(seconds).put(speed?:JSONObject.NULL)
                 .put((if(powertrain=="bev") null else values["rpm"])?:JSONObject.NULL)
-                .put((if(powertrain=="bev"||powertrain=="mhev"||powertrain=="hev"||powertrain=="phev") null else rate)?:JSONObject.NULL)
-                .put(JSONObject.NULL).put((if(powertrain=="ice") values["coolant"] else null)?:JSONObject.NULL))
+                .put((if(powertrain=="bev") null else rate)?:JSONObject.NULL)
+                .put(JSONObject.NULL).put((if(powertrain!="bev") values["coolant"] else null)?:JSONObject.NULL))
             if(samples.size>240)samples.removeFirst()
         }
     }
