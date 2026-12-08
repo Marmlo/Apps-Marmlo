@@ -61,7 +61,7 @@ class TelemetryStudioActivity : AppCompatActivity() {
 
     private fun startObdSession(transport: String, address: String, port: Int, identity: String, powertrain: String) {
         if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
-            Toast.makeText(this,"Abre o Auto Telemetry no smartphone para ligar",Toast.LENGTH_SHORT).show()
+            Toast.makeText(this,"Abre o Revline no smartphone para ligar",Toast.LENGTH_SHORT).show()
             return
         }
         if (transport == "bluetooth" && !bluetoothAllowed()) {
