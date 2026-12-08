@@ -1,0 +1,44 @@
+import com.aatorque.stats.obd.ObdProtocol;
+import java.util.*;
+
+public class ObdProtocolTest {
+    static int count;
+    static void check(boolean ok,String name){if(!ok)throw new AssertionError(name);count++;}
+    static ObdProtocol.Pid pid(int id){return ObdProtocol.PIDS.stream().filter(p->p.id==id).findFirst().orElseThrow();}
+    static void value(int id,String raw,double expected){Double v=ObdProtocol.decode(pid(id),raw);check(v!=null&&Math.abs(v-expected)<1e-8,"PID "+Integer.toHexString(id));}
+    public static void main(String[] args){
+        value(0x0C,"010C\rSEARCHING...\r41 0C 1A F8\r>",1726);
+        value(0x0D,"410D50>",80);
+        value(0x04,"41 04 FF",100);
+        value(0x05,"41 05 7B",83);
+        value(0x0B,"41 0B B4",180);
+        value(0x0F,"41 0F 3C",20);
+        value(0x10,"41 10 07 D0",20);
+        value(0x11,"41 11 80",128*100.0/255);
+        value(0x23,"41 23 19 64",650);
+        value(0x2F,"41 2F FF",100);
+        value(0x33,"41 33 64",100);
+        value(0x42,"41 42 30 D4",12.5);
+        value(0x46,"41 46 20",-8);
+        value(0x49,"41 49 00",0);
+        value(0x5C,"41 5C 82",90);
+        value(0x5E,"41 5E 00 64",5);
+        value(0x62,"41 62 9B",30);
+        value(0x63,"41 63 01 2C",300);
+        for(String bad:Arrays.asList("NO DATA","7F 01 12","41 0C 1A","41 0D 50","41 0C ZZ FF","010C","41 0C 1A F8\r41 0C 1B F8"))check(ObdProtocol.decode(pid(0x0C),bad)==null,"reject "+bad);
+        value(0x0C,"41 0C 1A F8\r41 0C 1A F8",1726);
+        check(ObdProtocol.supported("410080000001\r410000100000",0).equals(new LinkedHashSet<>(Arrays.asList(1,32,12))),"bitmap union and extension");
+        check(ObdProtocol.supported("41 20 80 00 00 01",32).equals(Set.of(33,64)),"next bitmap range");
+        check(ObdProtocol.supported("NO DATA",0).isEmpty(),"no supported PIDs");
+        Map<String,Double> values=ObdProtocol.derived(Map.of("map",180.0,"baro",100.0,"rpm",3000.0,"torquePercent",50.0,"torqueReference",300.0,"speed",80.0,"fuelRate",4.0));
+        check(Math.abs(values.get("boost")-.8)<1e-8,"boost derived");check(values.get("torque")==150,"torque derived");check(Math.abs(values.get("power")-15*Math.PI)<1e-8,"power derived");check(values.get("fuelNow")==5,"fuel per distance");
+        check(!ObdProtocol.derived(Map.of("speed",0.0,"fuelRate",1.0)).containsKey("fuelNow"),"no division at idle");
+        check(!ObdProtocol.derived(Map.of("map",180.0)).containsKey("boost"),"no assumed barometer");
+        check(!ObdProtocol.derived(Map.of("rpm",3000.0,"torquePercent",50.0)).containsKey("power"),"no invented torque");
+        check(!ObdProtocol.sensorKeys(Set.of(0x0D)).contains("fuelNow"),"unsupported fuel absent");
+        check(ObdProtocol.sensorKeys(Set.of(0x0D,0x5E)).containsAll(Set.of("speed","fuelRate","fuelNow","fuelAvg","distance")),"derived discovery");
+        check(!ObdProtocol.sensorKeys(Set.of(0x5B)).contains("evSoc"),"no incorrect hybrid SOC mapping");
+        check(ObdProtocol.command(0x0C).equals("010C"),"read-only command");
+        System.out.println(count+" OBD decoder assertions passed");
+    }
+}
