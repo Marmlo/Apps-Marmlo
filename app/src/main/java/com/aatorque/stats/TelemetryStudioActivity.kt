@@ -48,7 +48,7 @@ class TelemetryStudioActivity : AppCompatActivity() {
     private fun pairedObdDevices(): String {
         if (!bluetoothAllowed()) return JSONObject().put("permission",false).put("devices",JSONArray()).toString()
         return runCatching {
-            val adapter = getSystemService(BluetoothManager::class.java).adapter
+            val adapter = getSystemService(BluetoothManager::class.java)?.adapter
             val list = JSONArray()
             adapter?.bondedDevices?.sortedBy { it.name ?: it.address }?.forEach {
                 list.put(JSONObject().put("name",it.name ?: "Bluetooth").put("address",it.address))
