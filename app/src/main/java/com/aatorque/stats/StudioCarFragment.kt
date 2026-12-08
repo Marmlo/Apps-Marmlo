@@ -28,7 +28,7 @@ class StudioCarFragment : CarFragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val ctx = requireContext()
         val root = FrameLayout(ctx).apply { setBackgroundColor(Color.BLACK) }
-        title = "Auto Telemetry · Demo"
+        title = ""
         try {
             val view = WebView(ctx)
             web = view
@@ -85,7 +85,7 @@ class StudioCarFragment : CarFragment() {
     }
 
     override fun setupStatusBar(sc: StatusBarController) {
-        sc.setTitle("Auto Telemetry · Demo")
+        sc.setTitle("")
     }
 
     override fun onResume() {
@@ -111,5 +111,8 @@ class StudioCarFragment : CarFragment() {
     private class ReadOnlyBridge(private val context: Context) {
         @JavascriptInterface
         fun readSnapshot(): String = StudioProjection.read(context)
+
+        @JavascriptInterface
+        fun fullUiEnabled(): Boolean = StudioProjection.fullUiEnabled(context)
     }
 }
