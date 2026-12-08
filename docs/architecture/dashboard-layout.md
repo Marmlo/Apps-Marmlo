@@ -1,6 +1,6 @@
 # Auto Telemetry — Dashboard layout contract v3
 
-Status: Web Studio v0.15.11 prototype. Android implementation is not yet ported.
+Status: Web Studio v0.15.2 prototype. Android implementation is not yet ported.
 This is the contract to carry into the AA Torque fork, not a requirement to embed the web UI in Android.
 
 ## Coordinate model
@@ -126,3 +126,11 @@ User-confirmed target: Nissan Qashqai J12, 2024 post-facelift, 1.3 DIG-T petrol,
 ## v0.15.11 — Advanced Sensor Demo
 
 The optional Advanced Sensor Demo button adds three editable dashboards to existing profiles without modifying existing pages: Driving Controls (accelerator, brake, clutch, brakeSwitch, gear, acceleration), Powertrain (torque, power, map, maf, fuelPressure, transTemp), and Environment & DPF (ambient, dpfSoot, dpfPressure, exhaustTemp). Fresh configurations include these pages; stable demoKind markers avoid duplicates on repeated activation. Dedicated layouts cover all three formats. The 48-second synthetic cycle exercises acceleration, gear changes, braking, thermal load, DPF signals and missing values. It cannot run during an active recorded demo trip, does not record trips, and restores normal demo data on exit. This is an accelerated display test, not a physical or vehicle-specific model, and does not imply DPF availability on petrol vehicles. Model tests checked all 16 advanced sensors for variation, valid ranges and missing data over two cycles (7,680 checks), all nine new layouts, duplicate prevention, existing layout preservation and JavaScript syntax. Real-device UI and actual OBD data are not validated.
+
+
+## v0.15.2 — Statistics and powertrain profiles
+- Live Demo now exercises the advanced sensors directly, without a separate launcher or automatic test dashboards. Untouched generated v0.15.11 pages are removed on migration; modified pages are retained. Recorded demo sessions use the normal simulated driving loop instead of the accelerated missing-data/charging exercise.
+- My Car is a profile/configuration route; Statistics is a separate primary route with vehicle selector, period filters, list/compact history, and individual trip Dashboard, Graphs and Details. Garage management is secondary under My Car. Existing stored trips and page geometry are retained. No route/GPS data is collected.
+- Per-vehicle powertrain: ice, mhev, hev, phev, bev. The 17 new EV sensor IDs cover traction battery SOC/SOH, voltage/current/power/temperature/charging, motor RPM/torque/power/temperature, inverter temperature, regeneration, net energy, instant/average energy consumption and range. Optional Electric Performance template is manually added. Electric consumption is stored canonically in kWh/100 km and can display Wh/km, km/kWh or mi/kWh; reciprocal units are unavailable for zero/negative net consumption. BEV normal simulation hides combustion-specific values. Mild hybrid and hybrid are generic synthetic profiles, not ECU-specific calibration.
+- Trip powertrain is captured at session start. Energy is integrated as signed battery power over observed time; recovered energy is stored separately. Fuel and energy distance coverage tracked independently. Old trips retain legacy combustion interpretation; missing electric metrics remain unknown. Trip charts retain latest 240 five-second observations; prior legacy speed/RPM samples still render. The 120-trip per-vehicle preview limit remains. Native implementation needs durable telemetry, verified manufacturer-specific EV signal decoding, session-ready detection and host validation.
+- Computational validation: 20,400 EV sensor checks across five powertrain profiles, 63,936 EV SVG renderer combinations, energy unit conversions, trip normalization and demo-page migration. JavaScript syntax checked. Actual phone UX, end-to-end recording, GitHub Pages deployment, native Android and OBD compatibility remain unverified.
