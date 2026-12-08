@@ -59,6 +59,13 @@ android {
             signingConfig signingConfigs.debug
         }
     }
+    // Package the same reviewed UI as the web preview; no server needed.
+    sourceSets {
+        main {
+            assets.srcDir(rootProject.file("docs/preview"))
+        }
+    }
+
     buildFeatures {
         viewBinding true
         buildConfig true
