@@ -101,6 +101,13 @@ class TelemetryStudioActivity : AppCompatActivity() {
             StudioProjection.publish(this@TelemetryStudioActivity, json)
 
         @JavascriptInterface
+        fun fullUiEnabled(): Boolean = StudioProjection.fullUiEnabled(this@TelemetryStudioActivity)
+
+        @JavascriptInterface
+        fun setFullUi(value: Boolean): Boolean =
+            StudioProjection.setFullUi(this@TelemetryStudioActivity, value)
+
+        @JavascriptInterface
         fun legacyProjection(): Boolean = StudioProjection.useLegacy(this@TelemetryStudioActivity)
 
         @JavascriptInterface
