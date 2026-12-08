@@ -1,0 +1,271 @@
+package com.aatorque.stats.obd
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import android.os.SystemClock
+import com.aatorque.stats.TelemetryStudioActivity
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.Closeable
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** Single explicit, user-started, read-only ELM connection. No ECU coding or diagnostic writes. */
+class ObdService : Service() {
+    companion object {
+        const val ACTION_START="com.aatorque.stats.OBD_START"
+        const val ACTION_STOP="com.aatorque.stats.OBD_STOP"
+        const val CHANNEL="auto_telemetry_obd"
+        const val NOTIFICATION_ID=1701
+        private val serial=Executors.newSingleThreadExecutor()
+        private val watchdog=Executors.newSingleThreadScheduledExecutor()
+        private val spp=UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
+        private val powertrains=setOf("ice","mhev","hev","phev","bev")
+        fun localIpv4(host: String): Boolean {
+            val p=host.split(".")
+            if(p.size!=4||p.any { it.isEmpty()||it.length>3||!it.all(Char::isDigit) })return false
+            val a=p.map { it.toIntOrNull()?:return false }
+            if(a.any { it !in 0..255 })return false
+            return a[0]==10 || a[0]==172&&a[1] in 16..31 || a[0]==192&&a[1]==168 || a[0]==169&&a[1]==254
+        }
+    }
+
+    private val stopping=AtomicBoolean(false)
+    @Volatile private var connection: Closeable?=null
+    private var started=false
+    private var token=0L
+    private var identity=""
+    private var wake: PowerManager.WakeLock?=null
+
+    override fun onBind(intent: Intent?): IBinder?=null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if(intent?.action==ACTION_STOP){stopping.set(true);closeConnection();stopSelf();return START_NOT_STICKY}
+        if(intent?.action!=ACTION_START){stopSelf();return START_NOT_STICKY}
+        if(started)return START_NOT_STICKY
+        token=intent.getLongExtra("token",-1L)
+        identity=intent.getStringExtra("identity").orEmpty()
+        if(!ObdRuntime.valid(token)){stopSelf();return START_NOT_STICKY}
+        val transport=intent.getStringExtra("transport").orEmpty()
+        val address=intent.getStringExtra("address").orEmpty()
+        val port=intent.getIntExtra("port",35000)
+        val powertrain=intent.getStringExtra("powertrain").orEmpty().takeIf { it in powertrains }?:"ice"
+        try {
+            val notification=notification()
+            if(Build.VERSION.SDK_INT>=29)startForeground(NOTIFICATION_ID,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            else startForeground(NOTIFICATION_ID,notification)
+            val manager=getSystemService(PowerManager::class.java)
+            wake=manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"AutoTelemetry:OBD").apply { setReferenceCounted(false);acquire(6*60*60*1000L) }
+        } catch(e: Exception) {
+            ObdRuntime.publish(token,ObdRuntime.status("error",identity,"Não foi possível iniciar o serviço OBD: "+e.javaClass.simpleName))
+            stopSelf();return START_NOT_STICKY
+        }
+        started=true
+        serial.execute {
+            try { runSession(transport,address,port,powertrain) }
+            finally {
+                closeConnection()
+                // stopSelf is safe from this worker; a later session uses a different token.
+                stopSelf()
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun notification(): Notification {
+        val manager=getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL,"Auto Telemetry · OBD",NotificationManager.IMPORTANCE_LOW))
+        val launch=PendingIntent.getActivity(this,0,Intent(this,TelemetryStudioActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val stop=PendingIntent.getService(this,1,Intent(this,ObdService::class.java).setAction(ACTION_STOP),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle("Auto Telemetry · OBD").setContentText("Sessão de telemetria ativa · toca para abrir")
+            .setContentIntent(launch).addAction(Notification.Action.Builder(null,"Desligar",stop).build())
+            .setOngoing(true).setOnlyAlertOnce(true).build()
+    }
+
+    private fun alive()=!stopping.get()&&ObdRuntime.valid(token)
+    private fun closeConnection(){runCatching { connection?.close() }}
+    override fun onDestroy(){
+        stopping.set(true);closeConnection()
+        if(started) {
+            // If stopped externally while active, do not leave old values on the dashboard.
+            val state=runCatching { JSONObject(ObdRuntime.read(this)).optString("state") }.getOrDefault("")
+            if(state=="connected"||state=="connecting")ObdRuntime.publish(token,ObdRuntime.status("idle",identity,"Ligação terminada"))
+        }
+        runCatching { wake?.let { if(it.isHeld)it.release() } }
+        wake=null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        super.onDestroy()
+    }
+
+    private class Elm(private val input: InputStream,private val output: OutputStream,private val close: Closeable) {
+        fun ask(command: String, timeout: Long=3500): String {
+            val expired=AtomicBoolean(false)
+            val alarm=watchdog.schedule({expired.set(true);runCatching { close.close() }},timeout,TimeUnit.MILLISECONDS)
+            try {
+                output.write((command+"\r").toByteArray(Charsets.US_ASCII));output.flush()
+                val response=StringBuilder()
+                while(response.length<16384){
+                    val n=input.read()
+                    if(n<0)throw IOException("Adaptador desligado")
+                    if(n==62){
+                        if(expired.get())throw IOException("Tempo de resposta excedido")
+                        return response.toString()
+                    }
+                    response.append(n.toChar())
+                }
+                throw IOException("Resposta ELM demasiado longa")
+            } catch(e: Exception) {
+                if(expired.get())throw IOException("Adaptador não respondeu a tempo")
+                throw e
+            } finally {alarm.cancel(false)}
+        }
+        fun configure(){
+            ask("ATZ",8000)
+            for(c in listOf("ATE0","ATL0","ATS1","ATH0","ATSP0")){
+                if(!ask(c,3500).uppercase().contains("OK"))throw IOException("Adaptador incompatível ($c)")
+            }
+            ask("ATAT1");ask("ATST64")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun open(transport: String,address: String,port: Int): Elm {
+        if(!alive())throw IOException("Ligação cancelada")
+        if(transport=="bluetooth"){
+            val adapter=getSystemService(BluetoothManager::class.java).adapter?:throw IOException("Bluetooth indisponível")
+            if(!adapter.isEnabled)throw IOException("Ativa o Bluetooth no smartphone")
+            val device=adapter.bondedDevices.firstOrNull { it.address.equals(address,true) }?:throw IOException("Emparelha o adaptador Bluetooth Classic nas definições Android")
+            val socket=device.createRfcommSocketToServiceRecord(spp)
+            connection=socket
+            val alarm=watchdog.schedule({runCatching { socket.close() }},12000,TimeUnit.MILLISECONDS)
+            try{socket.connect()}finally{alarm.cancel(false)}
+            if(!alive())throw IOException("Ligação cancelada")
+            return Elm(socket.inputStream,socket.outputStream,socket)
+        }
+        if(transport=="wifi"){
+            if(!localIpv4(address)||port !in 1..65535)throw IOException("Usa o IP local e a porta do adaptador")
+            val cm=getSystemService(ConnectivityManager::class.java)
+            val network=cm.allNetworks.firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true }
+                ?:throw IOException("Liga o smartphone à rede Wi-Fi do adaptador")
+            val socket=network.socketFactory.createSocket() as Socket
+            connection=socket
+            socket.connect(InetSocketAddress(address,port),6000)
+            socket.soTimeout=8000
+            return Elm(socket.getInputStream(),socket.getOutputStream(),socket)
+        }
+        throw IOException("Transporte ainda não suportado")
+    }
+
+    private data class Reading(val value: Double,val at: Long)
+    private fun runSession(transport: String,address: String,port: Int,powertrain: String) {
+        var trip: ObdTrip?=null
+        var error: String?=null
+        var checkpointAt=0L
+        var lastGood=0L
+        var lastTick=SystemClock.elapsedRealtime()
+        val sessionStart=lastTick
+        try {
+            if(!alive())return
+            if(!ObdTripJournal.canStart(this))throw IOException("Histórico pendente cheio ou armazenamento indisponível. Abre Statistics no smartphone.")
+            val elm=open(transport,address,port)
+            elm.configure()
+            val supported=linkedSetOf<Int>()
+            for(base in listOf(0,0x20,0x40,0x60)){
+                if(!alive())return
+                if(base!=0&&!supported.contains(base))break
+                val result=ObdProtocol.supported(elm.ask(ObdProtocol.command(base),if(base==0)12000 else 5000),base)
+                if(base==0&&result.isEmpty())throw IOException("ECU sem resposta OBD-II. Confirma a ignição e o adaptador.")
+                supported.addAll(result)
+            }
+            val candidates=ObdProtocol.PIDS.filter { it.id in supported }
+            if(candidates.isEmpty())throw IOException("Nenhum dos PIDs disponíveis está implementado")
+            val fast=candidates.filter { it.key=="speed"||it.key=="rpm" }
+            val rest=candidates.filterNot { it in fast }
+            val advertised=ObdProtocol.sensorKeys(supported)
+            val readings=linkedMapOf<String,Reading>()
+            val pidList=JSONArray(supported.sorted().map { "%02X".format(it) })
+            var index=0
+            lastGood=SystemClock.elapsedRealtime();lastTick=lastGood
+            var frameCount=0L
+            var previousSpeed: Reading?=null
+            var acceleration: Reading?=null
+            while(alive()){
+                val now=SystemClock.elapsedRealtime()
+                if(now-sessionStart>=6*60*60*1000L)throw IOException("Limite de 6 horas da sessão atingido. Volta a ligar.")
+                // Interleave slow sensors with speed/RPM to preserve useful motion sampling.
+                val cycle=if(fast.isEmpty())listOf(rest[index++%rest.size])else fast+(if(rest.isEmpty())emptyList()else listOf(rest[index++%rest.size]))
+                for(pid in cycle){
+                    if(!alive())break
+                    val value=ObdProtocol.decode(pid,elm.ask(ObdProtocol.command(pid.id)))
+                    val at=SystemClock.elapsedRealtime()
+                    if(value==null)readings.remove(pid.key)else{
+                        val sample=Reading(value,at)
+                        readings[pid.key]=sample;lastGood=at
+                        if(pid.key=="speed"){
+                            val p=previousSpeed
+                            acceleration=if(p!=null&&at-p.at in 200..3000)Reading((value-p.value)/3.6/((at-p.at)/1000.0),at)else null
+                            previousSpeed=sample
+                        }
+                    }
+                    if(at-lastGood>10000)throw IOException("ECU deixou de responder")
+                    val raw=readings.filter { (k,v)->at-v.at<=if(k=="speed"||k=="rpm"||k=="fuelRate")3000L else 12000L }.mapValues { it.value.value }
+                    val values=ObdProtocol.derived(raw).toMutableMap()
+                    // Derived values involving multiple PIDs need close timestamps, not old sensor readings.
+                    fun coherent(vararg keys:String):Boolean {
+                        val stamps=keys.map { readings[it]?.at?:return false }
+                        return stamps.maxOrNull()!!-stamps.minOrNull()!!<=3000
+                    }
+                    if(!coherent("map","baro"))values.remove("boost")
+                    if(!coherent("torquePercent","torqueReference")){values.remove("torque");values.remove("power")}
+                    if(!coherent("torquePercent","rpm"))values.remove("power")
+                    if(!coherent("speed","fuelRate"))values.remove("fuelNow")
+                    if(raw.containsKey("speed"))acceleration?.takeIf { at-it.at<=3000 }?.let { values["acceleration"]=it.value }
+                    val dt=((at-lastTick)/1000.0).coerceIn(0.0,2.0);lastTick=at
+                    if(trip==null&&(values["speed"]?:0.0)>1){
+                        trip=ObdTrip(identity,powertrain,System.currentTimeMillis());checkpointAt=at
+                        trip?.let { if(!ObdTripJournal.checkpoint(this,it.envelope()))throw IOException("Não foi possível guardar a viagem") }
+                    }
+                    trip?.let {
+                        it.sample(System.currentTimeMillis(),dt,values)
+                        values.putAll(it.metrics())
+                        if(at-checkpointAt>=15000){if(!ObdTripJournal.checkpoint(this,it.envelope()))throw IOException("Não foi possível guardar a viagem");checkpointAt=at}
+                    }
+                    if(!alive())break
+                    val frame=ObdRuntime.status("connected",identity,if(values.isEmpty())"Ligado · à espera de dados" else "Ligado · leituras OBD-II")
+                        .put("values",JSONObject(values as Map<*,*>)).put("supported",JSONArray((advertised+if(supported.contains(0x0D))setOf("acceleration")else emptySet()).toList()))
+                        .put("pids",pidList).put("sequence",++frameCount).put("timestamp",System.currentTimeMillis())
+                        .put("recording",trip!=null)
+                    ObdRuntime.publish(token,frame)
+                }
+                Thread.sleep(60)
+            }
+        } catch(e:Exception) {
+            if(alive())error=e.message?.take(180)?:e.javaClass.simpleName
+        } finally {
+            if(trip!=null&&!ObdTripJournal.complete(this,trip!!.envelope()))error="Não foi possível finalizar a viagem; checkpoint mantido"
+            if(ObdRuntime.valid(token))ObdRuntime.publish(token,ObdRuntime.status(if(error==null)"idle" else "error",identity,error?:"Ligação terminada"))
+        }
+    }
+}
