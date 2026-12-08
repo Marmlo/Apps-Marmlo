@@ -19,6 +19,9 @@ object ObdRuntime {
         frame = status("connecting", identity, "A ligar ao adaptador").toString()
         return generation
     }
+    @Synchronized fun recoverIfNewProcess(c: Context) {
+        if(generation==0L)ObdTripJournal.recover(c)
+    }
     fun valid(token: Long) = generation == token
     @Synchronized fun publish(token: Long, value: JSONObject) {
         if (valid(token)) frame = value.toString()
@@ -80,6 +83,7 @@ object ObdTripJournal {
 internal class ObdTrip(private val identity: String, private val powertrain: String, private val started: Long) {
     private val id=UUID.randomUUID().toString()
     private var end=started
+    private var duration=0.0
     private var distance=0.0
     private var observed=0.0
     private var moving=0.0
@@ -95,6 +99,7 @@ internal class ObdTrip(private val identity: String, private val powertrain: Str
     private var sampleAt=-5.0
     fun sample(now: Long, dt: Double, values: Map<String,Double>) {
         end=maxOf(end,now)
+        duration=maxOf(duration,(end-started)/1000.0,observed+dt)
         val speed=values["speed"]
         if (speed!=null) {
             observed+=dt
@@ -110,7 +115,7 @@ internal class ObdTrip(private val identity: String, private val powertrain: Str
         values["rpm"]?.let { rpmSum+=it*dt;rpmSeconds+=dt }
         values["coolant"]?.let { maxCoolant=maxOf(maxCoolant?:it,it) }
         values["power"]?.let { maxPower=maxOf(maxPower?:it,it) }
-        val seconds=(end-started)/1000.0
+        val seconds=duration
         if(seconds-sampleAt>=5) {
             sampleAt=seconds
             samples.add(JSONArray().put(seconds).put(speed?:JSONObject.NULL)
@@ -127,7 +132,7 @@ internal class ObdTrip(private val identity: String, private val powertrain: Str
     }
     fun envelope(): JSONObject {
         val t=JSONObject().put("id",id).put("start",started).put("end",end)
-            .put("seconds",(end-started)/1000.0).put("observedSeconds",observed)
+            .put("seconds",duration).put("observedSeconds",observed)
             .put("distance",distance).put("movingSeconds",moving).put("maxSpeed",maxSpeed)
             .put("fuel",fuel).put("fuelSeconds",fuelSeconds).put("fuelDistance",fuelDistance)
             .put("rpmSum",rpmSum).put("rpmSeconds",rpmSeconds).put("maxCoolant",maxCoolant?:JSONObject.NULL)
