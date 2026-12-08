@@ -42,6 +42,10 @@ class StudioCarFragment : CarFragment() {
             val view = WebView(ctx)
             web = view
             StudioWeb.configure(view, phone = false)
+            // A projected SurfaceControlViewHost can report visual readiness even
+            // when its hardware WebView layer has not produced visible content.
+            // Start the car renderer in software; leave the phone renderer unchanged.
+            view.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             view.webViewClient = object : StudioWeb.LocalClient(ctx) {
                 override fun onPageFinished(view: WebView, url: String) {
                     if (url == StudioWeb.CAR_URL) Timber.i("Revline: car assets loaded")
@@ -143,7 +147,7 @@ class StudioCarFragment : CarFragment() {
                 view.postDelayed({ probe(attempt) }, 350)
                 root.postDelayed({
                     if (web === view && attempt == epoch && !presented) {
-                        if (!software) beginLoad(true)
+                        if (attempt == 1) beginLoad(true)
                         else showFailure(root, view, "Dashboard initialization / paint timeout")
                     }
                 }, 8000)
@@ -154,6 +158,15 @@ class StudioCarFragment : CarFragment() {
                     view.postInvalidateOnAnimation()
                 }
             }
+            view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    Timber.i("Revline: car WebView attached (presented=%s)", presented)
+                    refreshProjection(view)
+                }
+                override fun onViewDetachedFromWindow(v: View) {
+                    Timber.i("Revline: car WebView detached")
+                }
+            })
             beginLoad(false)
         } catch (e: Exception) {
             Timber.e(e, "Revline projection initialization failed")
@@ -190,8 +203,24 @@ class StudioCarFragment : CarFragment() {
 
     override fun onResume() {
         super.onResume()
-        web?.onResume()
-        web?.evaluateJavascript("window.revlineProjectionRefresh && window.revlineProjectionRefresh()", null)
+        web?.let(::refreshProjection)
+    }
+
+    private fun refreshProjection(view: WebView) {
+        if (web !== view || !view.isAttachedToWindow) return
+        view.onResume()
+        view.post {
+            if (web === view && view.isAttachedToWindow) {
+                view.evaluateJavascript("window.revlineProjectionRefresh && window.revlineProjectionRefresh()") {
+                    if (web === view && view.isAttachedToWindow) {
+                        view.requestLayout()
+                        view.invalidate()
+                        (view.parent as? View)?.invalidate()
+                        view.postInvalidateOnAnimation()
+                    }
+                }
+            }
+        }
     }
 
     override fun onPause() {
