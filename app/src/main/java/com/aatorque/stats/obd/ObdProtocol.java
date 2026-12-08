@@ -96,7 +96,7 @@ public final class ObdProtocol {
         if(supported.contains(0x62)&&supported.contains(0x63)){keys.add("torque");if(supported.contains(0x0C))keys.add("power");}
         if(supported.contains(0x0D)&&supported.contains(0x5E))keys.add("fuelNow");
         if(supported.contains(0x0D))keys.add("distance");
-        if(supported.contains(0x5E))keys.add("fuelUsed");
+        if(supported.contains(0x0D)&&supported.contains(0x5E))keys.add("fuelUsed");
         if(supported.contains(0x0D)&&supported.contains(0x5E))keys.add("fuelAvg");
         return keys;
     }
