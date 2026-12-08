@@ -201,7 +201,7 @@ class ObdService : Service() {
             }
             val candidates=ObdProtocol.PIDS.filter { it.id in supported }
             if(candidates.isEmpty())throw IOException("Nenhum dos PIDs disponíveis está implementado")
-            val fast=candidates.filter { it.key=="speed"||it.key=="rpm" }
+            val fast=candidates.filter { it.key in setOf("speed","rpm","fuelRate") }
             val rest=candidates.filterNot { it in fast }
             val advertised=ObdProtocol.sensorKeys(supported)
             val readings=linkedMapOf<String,Reading>()
@@ -256,7 +256,7 @@ class ObdService : Service() {
                     }
                     if(!alive())break
                     val frame=ObdRuntime.status("connected",identity,if(values.isEmpty())"Ligado · à espera de dados" else "Ligado · leituras OBD-II")
-                        .put("values",JSONObject(values as Map<*,*>)).put("supported",JSONArray((advertised+if(supported.contains(0x0D))setOf("acceleration")else emptySet()).toList()))
+                        .put("values",JSONObject(values)).put("supported",JSONArray((advertised+if(supported.contains(0x0D))setOf("acceleration")else emptySet()).toList()))
                         .put("pids",pidList).put("sequence",++frameCount).put("timestamp",System.currentTimeMillis())
                         .put("recording",trip!=null)
                     ObdRuntime.publish(token,frame)
