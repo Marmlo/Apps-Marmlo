@@ -41,6 +41,8 @@ class TelemetryStudioActivity : AppCompatActivity() {
         if (!granted) Toast.makeText(this, "Permissão Bluetooth necessária para ligar o adaptador", Toast.LENGTH_SHORT).show()
     }
 
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
+
     private fun bluetoothAllowed(): Boolean =
         Build.VERSION.SDK_INT < 31 || ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
@@ -156,6 +158,15 @@ class TelemetryStudioActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun obdPaired(): String = pairedObdDevices()
+
+        @JavascriptInterface
+        fun obdNotificationAllowed(): Boolean = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(this@TelemetryStudioActivity,Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED
+
+        @JavascriptInterface
+        fun obdNotificationPermission() {
+            runOnUiThread { if(Build.VERSION.SDK_INT>=33&&!isDestroyed)notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        }
 
         @JavascriptInterface
         fun obdPermission() {
