@@ -75,7 +75,7 @@ class ObdService : Service() {
             val notification=notification()
             if(Build.VERSION.SDK_INT>=29)startForeground(NOTIFICATION_ID,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
             else startForeground(NOTIFICATION_ID,notification)
-            val manager=getSystemService(PowerManager::class.java)
+            val manager=getSystemService(PowerManager::class.java) ?: error("PowerManager indisponível")
             wake=manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"AutoTelemetry:OBD").apply { setReferenceCounted(false);acquire(6*60*60*1000L) }
         } catch(e: Exception) {
             ObdRuntime.publish(token,ObdRuntime.status("error",identity,"Não foi possível iniciar o serviço OBD: "+e.javaClass.simpleName))
@@ -94,7 +94,7 @@ class ObdService : Service() {
     }
 
     private fun notification(): Notification {
-        val manager=getSystemService(NotificationManager::class.java)
+        val manager=getSystemService(NotificationManager::class.java) ?: error("NotificationManager indisponível")
         manager.createNotificationChannel(NotificationChannel(CHANNEL,"Auto Telemetry · OBD",NotificationManager.IMPORTANCE_LOW))
         val launch=PendingIntent.getActivity(this,0,Intent(this,TelemetryStudioActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val stop=PendingIntent.getService(this,1,Intent(this,ObdService::class.java).setAction(ACTION_STOP),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -154,7 +154,7 @@ class ObdService : Service() {
     private fun open(transport: String,address: String,port: Int): Elm {
         if(!alive())throw IOException("Ligação cancelada")
         if(transport=="bluetooth"){
-            val adapter=getSystemService(BluetoothManager::class.java).adapter?:throw IOException("Bluetooth indisponível")
+            val adapter=getSystemService(BluetoothManager::class.java)?.adapter?:throw IOException("Bluetooth indisponível")
             if(!adapter.isEnabled)throw IOException("Ativa o Bluetooth no smartphone")
             val device=adapter.bondedDevices.firstOrNull { it.address.equals(address,true) }?:throw IOException("Emparelha o adaptador Bluetooth Classic nas definições Android")
             val socket=device.createRfcommSocketToServiceRecord(spp)
@@ -166,7 +166,7 @@ class ObdService : Service() {
         }
         if(transport=="wifi"){
             if(!localIpv4(address)||port !in 1..65535)throw IOException("Usa o IP local e a porta do adaptador")
-            val cm=getSystemService(ConnectivityManager::class.java)
+            val cm=getSystemService(ConnectivityManager::class.java) ?: throw IOException("Rede indisponível")
             val network=cm.allNetworks.firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true }
                 ?:throw IOException("Liga o smartphone à rede Wi-Fi do adaptador")
             val socket=network.socketFactory.createSocket() as Socket
@@ -243,12 +243,14 @@ class ObdService : Service() {
                     if(!coherent("speed","fuelRate"))values.remove("fuelNow")
                     if(raw.containsKey("speed"))acceleration?.takeIf { at-it.at<=3000 }?.let { values["acceleration"]=it.value }
                     val dt=((at-lastTick)/1000.0).coerceIn(0.0,2.0);lastTick=at
+                    var justStarted=false
                     if(trip==null&&(values["speed"]?:0.0)>1){
+                        justStarted=true
                         trip=ObdTrip(identity,powertrain,System.currentTimeMillis());checkpointAt=at
                         trip?.let { if(!ObdTripJournal.checkpoint(this,it.envelope()))throw IOException("Não foi possível guardar a viagem") }
                     }
                     trip?.let {
-                        it.sample(System.currentTimeMillis(),dt,values)
+                        it.sample(System.currentTimeMillis(),if(justStarted)0.0 else dt,values)
                         values.putAll(it.metrics())
                         if(at-checkpointAt>=15000){if(!ObdTripJournal.checkpoint(this,it.envelope()))throw IOException("Não foi possível guardar a viagem");checkpointAt=at}
                     }
