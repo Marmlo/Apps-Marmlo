@@ -56,6 +56,27 @@ class MainCarActivity : CarActivity() {
     override fun onCreate(bundle: Bundle?) {
         super.onCreate(bundle)
         studioProjection = !StudioProjection.useLegacy(this)
+        // The Studio has its own persisted theme and dashboards. Do not block a
+        // cold car-only launch on the legacy Torque DataStore or phone activity.
+        if (studioProjection) {
+            setTheme(R.style.AppTheme)
+            setContentView(R.layout.activity_car_main)
+            val manager = supportFragmentManager
+            val restored = manager.findFragmentByTag(FRAGMENT_CAR)
+            val fragment = if (restored is StudioCarFragment) {
+                if (restored.isDetached) manager.beginTransaction().attach(restored).commitNow()
+                restored
+            } else {
+                val fresh = StudioCarFragment()
+                manager.beginTransaction().replace(R.id.fragment_container, fresh, FRAGMENT_CAR).commitNow()
+                fresh
+            }
+            mCurrentFragmentTag = FRAGMENT_CAR
+            fragment.setupStatusBar(carUiController.statusBarController)
+            setIgnoreConfigChanges(0xFFFF)
+            Timber.i("Revline: independent car Studio initialized")
+            return
+        }
         val data = runBlocking {
             dataStore.data.first()
         }
