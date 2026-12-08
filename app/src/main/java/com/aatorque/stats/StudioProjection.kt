@@ -13,8 +13,9 @@ import java.io.File
 
 /**
  * Phone is the only writer of this small, versioned projection snapshot.
- * It never contains trip history, photos, VIN or connection credentials.
- * The projection never writes the phone WebView's save store.
+ * Normal mode excludes trip history and photos. The explicitly enabled stationary mode
+ * includes a sanitized copy of local saves, including profile photos and trip history.
+ * Neither mode publishes VIN or OBD connection credentials; the car never writes phone saves.
  */
 object StudioProjection {
     private const val MAX_BYTES = 8_000_000
