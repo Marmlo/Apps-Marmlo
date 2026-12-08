@@ -603,12 +603,12 @@ function queueProjectionEdit(slots,id){
  const data=slots.find(s=>s.id===id)?.data;
  if(!data||projectionFull&&id+':'+data.vehicleId!==projectionIdentity){projectionNotice('Seleciona a save e o veículo no smartphone.');return false}
  const next=projectionEditState(data),changes=buildProjectionChanges(projectionEditBase,next,projectionFull&&!realMode());
- if(!changes.length)return true;
+ if(!changes.length){projectionDirty=false;return true}
  try{
   const answer=bridge.enqueueEdit(JSON.stringify({id:uid(),identity:projectionIdentity,changes}));
   if(answer!=='ok')throw Error(answer);
   projectionEditBase=next;projectionDirty=false;projectionSyncNote='Alterações guardadas no Android · à espera do smartphone';projectionStatus();return true
- }catch(e){projectionDirty=true;projectionNotice('Não foi possível guardar a alteração. Abre o smartphone ou tenta sincronizar novamente.');return false}
+ }catch(e){projectionDirty=projectionFull;projectionNotice('Não foi possível sincronizar a alteração. Abre o smartphone e tenta novamente.');return false}
 }
 function pollProjectionEdits(){
  const bridge=window.AutoTelemetryAndroid;if(typeof bridge?.projectionEditStatus!=='function')return;
