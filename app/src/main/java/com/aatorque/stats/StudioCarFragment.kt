@@ -44,12 +44,7 @@ class StudioCarFragment : CarFragment() {
             StudioWeb.configure(view, phone = false)
             view.webViewClient = object : StudioWeb.LocalClient(ctx) {
                 override fun onPageFinished(view: WebView, url: String) {
-                    if (url != StudioWeb.CAR_URL) return
-                    view.postDelayed({
-                        if (web === view) view.evaluateJavascript("window.autoTelemetryProjectionReady === true") { ready ->
-                            if (web === view && ready != "true") showFailure(root, view, "Dashboard initialization incomplete")
-                        }
-                    }, 3000)
+                    if (url == StudioWeb.CAR_URL) Timber.i("Revline: car assets loaded")
                 }
 
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -97,8 +92,69 @@ class StudioCarFragment : CarFragment() {
                 }
             }
             view.addJavascriptInterface(ProjectionBridge(ctx.applicationContext), "AutoTelemetryProjection")
-            root.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            view.loadUrl(StudioWeb.CAR_URL)
+            val fill = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            root.addView(view, fill)
+            val loading = TextView(ctx).apply {
+                text = "REVLINE\n\nA carregar o painel..."
+                textSize = 18f
+                setTextColor(Color.WHITE)
+                setBackgroundColor(Color.rgb(16, 21, 27))
+                gravity = Gravity.CENTER
+            }
+            root.addView(loading, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            var epoch = 0
+            var presented = false
+            var visualRequested = false
+            // A cold projection may receive its viewport after the page loads.
+            // Do not mistake a successfully loaded HTML asset for a painted dashboard.
+            fun probe(attempt: Int) {
+                if (web !== view || presented || attempt != epoch) return
+                view.evaluateJavascript(
+                    "window.autoTelemetryProjectionReady === true && typeof window.revlineProjectionLayoutReady === 'function' && window.revlineProjectionLayoutReady()"
+                ) { result ->
+                    if (web !== view || presented || attempt != epoch) return@evaluateJavascript
+                    if (result == "true" && view.width > 0 && view.height > 0) {
+                        if (visualRequested) return@evaluateJavascript
+                        visualRequested = true
+                        view.postVisualStateCallback(attempt.toLong(), object : WebView.VisualStateCallback() {
+                            override fun onComplete(requestId: Long) {
+                                if (web !== view || attempt != epoch || presented) return
+                                presented = true
+                                root.removeView(loading)
+                                view.postInvalidateOnAnimation()
+                                Timber.i("Revline: car dashboard ready (%dx%d, software=%s)", view.width, view.height,
+                                    view.layerType == View.LAYER_TYPE_SOFTWARE)
+                            }
+                        })
+                    } else {
+                        view.postDelayed({ probe(attempt) }, 350)
+                    }
+                }
+            }
+            fun beginLoad(software: Boolean) {
+                val attempt = ++epoch
+                visualRequested = false
+                if (software) {
+                    Timber.w("Revline: cold projection paint timeout; retrying with software layer")
+                    loading.text = "REVLINE\n\nA recuperar a interface..."
+                    view.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+                }
+                view.loadUrl(StudioWeb.CAR_URL)
+                view.postDelayed({ probe(attempt) }, 350)
+                root.postDelayed({
+                    if (web === view && attempt == epoch && !presented) {
+                        if (!software) beginLoad(true)
+                        else showFailure(root, view, "Dashboard initialization / paint timeout")
+                    }
+                }, 8000)
+            }
+            view.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
+                    view.evaluateJavascript("window.revlineProjectionRefresh && window.revlineProjectionRefresh()", null)
+                    view.postInvalidateOnAnimation()
+                }
+            }
+            beginLoad(false)
         } catch (e: Exception) {
             Timber.e(e, "Revline projection initialization failed")
             showFailure(root, web, e.javaClass.simpleName)
@@ -119,7 +175,7 @@ class StudioCarFragment : CarFragment() {
         }
         root.removeAllViews()
         val label = TextView(root.context).apply {
-            text = "Revline · Demo\n\nProjection unavailable.\n\nOn the phone, open Settings → Android Auto and select AA Torque original. Reconnect Android Auto."
+            text = "REVLINE\n\nNão foi possível iniciar o painel.\n$reason\n\nFecha e volta a abrir o Revline no Android Auto. Se continuar, abre o Revline no smartphone e tenta novamente."
             textSize = 18f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
