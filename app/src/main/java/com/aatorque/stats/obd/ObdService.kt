@@ -99,11 +99,11 @@ class ObdService : Service() {
 
     private fun notification(): Notification {
         val manager=getSystemService(NotificationManager::class.java) ?: error("NotificationManager indisponível")
-        manager.createNotificationChannel(NotificationChannel(CHANNEL,"Auto Telemetry · OBD",NotificationManager.IMPORTANCE_LOW))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL,"Revline · OBD",NotificationManager.IMPORTANCE_LOW))
         val launch=PendingIntent.getActivity(this,0,Intent(this,TelemetryStudioActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val stop=PendingIntent.getService(this,1,Intent(this,ObdService::class.java).setAction(ACTION_STOP),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentTitle("Auto Telemetry · OBD").setContentText("Sessão de telemetria ativa · toca para abrir")
+            .setContentTitle("Revline · OBD").setContentText("Sessão de telemetria ativa · toca para abrir")
             .setContentIntent(launch).addAction(Notification.Action.Builder(null,"Desligar",stop).build())
             .setOngoing(true).setOnlyAlertOnce(true).build()
     }
