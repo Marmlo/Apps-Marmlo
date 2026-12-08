@@ -23,6 +23,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import com.google.android.apps.auto.sdk.StatusBarController
 import timber.log.Timber
+import com.aatorque.stats.obd.ObdRuntime
 
 /**
  * Stationary-only experimental projection using the same instrument renderer as the phone.
@@ -153,6 +154,9 @@ class StudioCarFragment : CarFragment() {
     private class ReadOnlyBridge(private val context: Context) {
         @JavascriptInterface
         fun readSnapshot(): String = StudioProjection.read(context)
+
+        @JavascriptInterface
+        fun obdSnapshot(): String = ObdRuntime.read(context)
 
         @JavascriptInterface
         fun snapshotRevision(): String = StudioProjection.revision(context)
