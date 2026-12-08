@@ -170,6 +170,10 @@ class MainCarActivity : CarActivity() {
     }
 
     private fun updateStatusBarTitle() {
+        if (studioProjection) {
+            carUiController.statusBarController.hideTitle()
+            return
+        }
         val fragment = supportFragmentManager.findFragmentByTag(mCurrentFragmentTag) as CarFragment?
         if (fragment != null) carUiController.statusBarController.setTitle(fragment.title)
     }
