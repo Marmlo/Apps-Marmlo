@@ -11,6 +11,12 @@ public class ObdProtocolTest {
         value(0x0D,"410D50>",80);
         value(0x04,"41 04 FF",100);
         value(0x05,"41 05 7B",83);
+        value(0x06,"41 06 80",0);
+        value(0x06,"41 06 00",-100);
+        value(0x07,"41 07 A0",25);
+        value(0x07,"41 07 FF",127*100.0/128);
+        value(0x0E,"41 0E 80",0);
+        value(0x0E,"41 0E 9E",15);
         value(0x0B,"41 0B B4",180);
         value(0x0F,"41 0F 3C",20);
         value(0x10,"41 10 07 D0",20);
@@ -39,6 +45,13 @@ public class ObdProtocolTest {
         check(ObdProtocol.sensorKeys(Set.of(0x0D,0x5E)).containsAll(Set.of("speed","fuelRate","fuelNow","fuelAvg","distance")),"derived discovery");
         check(!ObdProtocol.sensorKeys(Set.of(0x5B)).contains("evSoc"),"no incorrect hybrid SOC mapping");
         check(ObdProtocol.command(0x0C).equals("010C"),"read-only command");
+        check(Math.abs(values.get("engineHp")-values.get("power")*1000/745.699871582)<1e-8,"mechanical hp");
+        check(Math.abs(values.get("engineCv")-values.get("power")*1000/735.49875)<1e-8,"metric CV");
+        check(values.get("baro")==100,"barometric pressure exposed");
+        check(!ObdProtocol.derived(Map.of("rpm",3000.0,"torquePercent",50.0)).containsKey("engineHp"),"no invented hp");
+        check(ObdProtocol.sensorKeys(Set.of(0x0C,0x62,0x63)).containsAll(Set.of("power","engineHp","engineCv")),"power units advertised together");
+        check(!ObdProtocol.sensorKeys(Set.of(0x0C,0x62)).contains("engineHp"),"hp requires reference torque");
+        check(ObdProtocol.sensorKeys(Set.of(0x06,0x07,0x0E,0x33)).containsAll(Set.of("shortFuelTrim","longFuelTrim","sparkAdvance","baro")),"new PID discovery");
         System.out.println(count+" OBD decoder assertions passed");
     }
 }
