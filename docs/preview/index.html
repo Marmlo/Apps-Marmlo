@@ -616,7 +616,7 @@ function pollProjectionEdits(){
   const status=JSON.parse(bridge.projectionEditStatus());if(status.error)return;
   if(!status.count)return;
   // Do not tear down an active phone inspector or unsaved text input.
-  if(editing||drag||detailMode||document.activeElement?.matches?.('input,textarea,select'))return;
+  if(editing||drag||detailMode||pageScrolling||pageSavePending||document.activeElement?.matches?.('input,textarea,select'))return;
   const queue=JSON.parse(bridge.projectionEdits()).pending;if(!Array.isArray(queue))return;
   let changed=false,conflict=false;
   for(const edit of queue){
@@ -844,7 +844,7 @@ function syncCarLayout(){const full=expanded(),slot=$('carTools'),anchor=$('mobi
 for(const k of ['dash','mycar','stats','edit','settings']){const b=btn('',()=>k==='edit'?toggleEditing():show(k));b.dataset.route=k;const glyph=el('span','nav-glyph',k==='edit'?'✎':routeIcons[k]);if(k==='mycar'||k==='stats')glyph.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+(k==='mycar'?'M3 16v-5l3-6h12l3 6v5H3zm0 0v3m18-3v3M3 11h18M6 14h2m8 0h2':'M4 20V4m0 16h16M8 16v-5m5 5V7m5 9V3')+'" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';b.append(glyph,el('span','',k==='edit'?'Edit layout':routeLabels[k]));$('carNav').append(b)}
 function carImage(target){target.replaceChildren();const c=cfg.car;if(c.photo){const img=el('img');img.src=c.photo;img.alt='Foto de '+(c.name||'carro');target.append(img)}else{const ph=el('div','photo-placeholder');ph.innerHTML='<svg viewBox="0 0 160 75" aria-hidden="true"><path d="M12 48l7-15 28-7 17-17h39l22 18 20 9 5 12v11H12z" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M50 26h68M78 10v16" stroke="currentColor" stroke-width="2"/><circle cx="40" cy="58" r="10" fill="var(--tile)" stroke="currentColor" stroke-width="2.5"/><circle cx="124" cy="58" r="10" fill="var(--tile)" stroke="currentColor" stroke-width="2.5"/></svg>';ph.append(el('span','sub','A tua fotografia aqui'));target.append(ph)}}
 function carSpecList(target,compact=false){target.replaceChildren();const c=cfg.car;target.append(el('div','profile-kicker',c.demo?'EXAMPLE · SIMULATED':'VEHICLE PROFILE · LOCAL'),el('h2','profile-name',c.name||'My Car'));const model=[c.make,c.model,c.year].filter(Boolean).join(' · ');if(model)target.append(el('p','profile-model',model));const specs=el('div','spec-grid');const data=[['Powertrain',(powertrains.find(x=>x[0]===c.powertrain)||powertrains[0])[1]],['Engine',c.engine],['Fuel',c.fuel],['Power',c.power],['Transmission',c.transmission],['VIN',c.vin],['ECU',c.ecu],['Calibration ID',c.calibration]];for(const [label,value] of data){const row=el('div','spec-item');row.append(el('div','spec-label',label),el('strong','spec-value',value||'—'));specs.append(row)}target.append(specs);target.append(el('p','profile-source',c.demo?'Dados de exemplo · Não lidos por OBD':'Dados manuais · OBD não ligado'))}
-function drawProfile(){drawPowertrainSettings();carSpecList($('carSpecs'));carImage($('carPhoto'));$('removePhoto').disabled=!cfg.car.photo;const p=$('carProfile');p.replaceChildren();const left=el('div','profile-left'),right=el('div','car-photo');carSpecList(left,true);carImage(right);p.append(left,right);for(const [k] of carFields){const input=$('carField-'+k);if(input&&document.activeElement!==input)input.value=cfg.car[k]}}
+function drawProfile(){drawPowertrainSettings();carSpecList($('carSpecs'));carImage($('carPhoto'));$('removePhoto').disabled=projectionMode||!cfg.car.photo;const p=$('carProfile');p.replaceChildren();const left=el('div','profile-left'),right=el('div','car-photo');carSpecList(left,true);carImage(right);p.append(left,right);for(const [k] of carFields){const input=$('carField-'+k);if(input&&document.activeElement!==input)input.value=cfg.car[k]}}
 const powertrainPanel=el('div','panel');$('mycar').querySelector('.mycar-layout').before(powertrainPanel);
 function drawPowertrainSettings(){
  powertrainPanel.replaceChildren();const p=cfg.car.powertrain;
@@ -882,7 +882,7 @@ async function activateSave(id){if(id===activeSaveId)return;if(!saveSlots.some(s
 async function createSave(data,name,kind='personal'){if(saveSlots.length>=20){studioAlert('Máximo de 20 saves neste protótipo.');return}if(!await prepareSaveChange())return;const slot=makeSave(name,data,kind);installSaveState([...saveSlots,slot],slot.id)}
 async function deleteSave(id){if(!projectionPhoneOnly())return;const s=saveSlots.find(s=>s.id===id);if(!s||!await studioConfirm('Apagar definitivamente a save “'+s.name+'”?'))return;if(id===activeSaveId&&!await prepareSaveChange())return;if(id!==activeSaveId&&(!obdContextAllowed()||!save()))return;let next=saveSlots.filter(s=>s.id!==id);if(!next.length)next=[makeSave('Nova save',normalize(fresh()))];const nextId=id===activeSaveId?next[0].id:activeSaveId;if(nextId!==activeSaveId){installSaveState(next,nextId);return}if(writeSaveStore(next,nextId)){saveSlots=next;drawSaveManager()}else studioAlert('Não foi possível apagar a save.')}
 async function renameSave(id){if(!projectionPhoneOnly())return;const s=saveSlots.find(s=>s.id===id),name=await studioPrompt('Nome da save',s.name);if(!name?.trim())return;if(!save())return;const next=saveSlots.map(x=>x.id===id?{...x,name:name.trim().slice(0,60)}:x);if(writeSaveStore(next,activeSaveId)){saveSlots=next;drawSaveManager()}}
-function drawSaveManager(){const root=$('saveManager');root.replaceChildren();for(const s of saveSlots){const on=s.id===activeSaveId,row=el('div','save-slot'+(on?' active':'')),info=el('div','save-slot-info'),count=s.data.trips.length+s.data.garage.reduce((n,g)=>n+g.trips.length,0);info.append(el('strong','',s.name),el('p','sub',(on?'ATIVA · ':'')+(s.kind==='demo'?'Dados fictícios · ':'')+count+' viagens · '+(1+s.data.garage.length)+' veículo(s)'));const actions=el('div','save-slot-actions'),open=btn(on?'Ativa':'Abrir',()=>activateSave(s.id),on?'active':'primary');open.disabled=on;actions.append(open,btn('Renomear',()=>renameSave(s.id)),btn('Apagar',()=>deleteSave(s.id)));row.append(info,actions);root.append(row)}const actions=el('div','buttons');actions.append(btn('+ Nova save',async()=>{const name=await studioPrompt('Nome da nova save','Nova save');if(name?.trim())createSave(normalize(fresh()),name)},'primary'),btn('+ Save demo',()=>createSave(historicalDemo(),'Demo · Histórico 2025–2026','demo')));root.append(actions,el('p','sub','Uma nova save começa sem viagens. A save demo contém 25 viagens fictícias; podes apagá-la sem afetar as outras.'))}
+function drawSaveManager(){const root=$('saveManager');root.replaceChildren();for(const s of saveSlots){const on=s.id===activeSaveId,row=el('div','save-slot'+(on?' active':'')),info=el('div','save-slot-info'),count=s.data.trips.length+s.data.garage.reduce((n,g)=>n+g.trips.length,0);info.append(el('strong','',s.name),el('p','sub',(on?'ATIVA · ':'')+(s.kind==='demo'?'Dados fictícios · ':'')+count+' viagens · '+(1+s.data.garage.length)+' veículo(s)'));const actions=el('div','save-slot-actions'),open=btn(on?'Ativa':'Abrir',()=>activateSave(s.id),on?'active':'primary');open.disabled=on||projectionMode;const rename=btn('Renomear',()=>renameSave(s.id)),remove=btn('Apagar',()=>deleteSave(s.id));rename.disabled=remove.disabled=projectionMode;actions.append(open,rename,remove);row.append(info,actions);root.append(row)}const actions=el('div','buttons');actions.append(btn('+ Nova save',async()=>{const name=await studioPrompt('Nome da nova save','Nova save');if(name?.trim())createSave(normalize(fresh()),name)},'primary'),btn('+ Save demo',()=>createSave(historicalDemo(),'Demo · Histórico 2025–2026','demo')));root.append(actions,el('p','sub','Uma nova save começa sem viagens. A save demo contém 25 viagens fictícias; podes apagá-la sem afetar as outras.'))}
 function exportJsonFile(filename,data){if(projectionMode){studioAlert('Exporta ficheiros no smartphone. As viagens demo feitas no carro são locais.');return}const json=JSON.stringify(data,null,2);if(window.AutoTelemetryAndroid){window.AutoTelemetryAndroid.exportJson(filename,json);return}const url=URL.createObjectURL(new Blob([json],{type:'application/json'})),a=el('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 $('export').onclick=()=>{rememberTheme(cfg.ui);const slot=saveSlots.find(s=>s.id===activeSaveId);exportJsonFile('auto-telemetry-save.json',{saveFormat:1,name:slot.name,kind:slot.kind,data:cfg})};
 $('import').onclick=()=>$('file').click();$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>6000000)throw Error('File too large');const raw=JSON.parse(await f.text()),wrapped=raw.saveFormat===1,n=normalize(wrapped?raw.data:raw);await createSave(n,wrapped?raw.name||'Save importada':f.name.replace(/\.json$/i,''),wrapped&&raw.kind==='demo'?'demo':'personal')}catch(err){studioAlert('Save inválida.')}e.target.value=''};
@@ -1197,7 +1197,7 @@ if(hasElectric(p))rows.push(['Energia líquida',t.energyUsed==null?'—':round(t
 rows.push(['Potência máxima',t.maxPower==null?'—':round(t.maxPower)+' kW']);for(const [label,value] of rows){const c=el('div','mc-stat');c.append(el('span','sub',label),el('strong','',value));grid.append(c)}return grid}
 function exportTrips(){exportJsonFile('auto-telemetry-trips.json',{vehicle:cfg.car.name,source:statsSource,trips:filteredTrips()})}
 const mcRoot=$('statsRoot');let selectedTripId=null,tripView='summary',historyView='list';mcPeriod='all';let mcYear=new Date().getFullYear(),mcAnchor=dateKey(new Date()),mcFrom=mcAnchor,mcTo=mcAnchor,trendMetric='distance',trendPoint=-1,statsLastPaint=0;
-function vehiclePicker(){const w=el('div','stats-vehicle'),s=el('select');s.setAttribute('aria-label','Veículo');for(const v of [{vehicleId:cfg.vehicleId,car:cfg.car},...cfg.garage]){const o=el('option','',v.car.name||'My Car');o.value=v.vehicleId;s.append(o)}s.value=cfg.vehicleId;s.onchange=()=>{selectedTripId=null;switchVehicle(s.value)};w.append(el('span','sub','VEHICLE'),s);projectionControl(s);return w}
+function vehiclePicker(){const w=el('div','stats-vehicle'),s=el('select');s.setAttribute('aria-label','Veículo');for(const v of [{vehicleId:cfg.vehicleId,car:cfg.car},...cfg.garage]){const o=el('option','',v.car.name||'My Car');o.value=v.vehicleId;s.append(o)}s.value=cfg.vehicleId;s.disabled=projectionMode;s.onchange=()=>{selectedTripId=null;switchVehicle(s.value)};w.append(el('span','sub','VEHICLE'),s);projectionControl(s);return w}
 
 function choosePeriod(p){const b=currentBounds();mcPeriod=p;trendPoint=-1;if(p==='custom'){mcFrom=dateKey(b.start);mcTo=dateKey(plusDays(new Date(b.end),-1))}else mcAnchor=dateKey(new Date());drawMyCar()}
 function movePeriod(n){const b=currentBounds(),d=new Date(b.start);if(mcPeriod==='day')d.setDate(d.getDate()+n);else if(mcPeriod==='week')d.setDate(d.getDate()+7*n);else if(mcPeriod==='month')d.setMonth(d.getMonth()+n);else if(mcPeriod==='year')d.setFullYear(d.getFullYear()+n);mcAnchor=dateKey(d);trendPoint=-1;drawMyCar()}
@@ -1254,17 +1254,46 @@ if(window.AutoTelemetryAndroid){
  p.append(el('h3','','Android Auto'),el('p','sub','Os dashboards, temas e layouts sincronizam nos dois sentidos. No modo OBD real, apenas a navegação de dashboards está disponível no carro. O Studio completo é para testes estacionários em simulação. Gestão de saves, veículos e ficheiros no smartphone.'),syncStatus,choice,full,status,btn('Abrir definições AA Torque originais',()=>window.AutoTelemetryAndroid.openLegacy()));$('settings').append(p)
 }
 function updateProjection(force=false){
- if(!projectionMode||projectionFull&&!force&&(projectionDirty||editing||liveTrip||document.querySelector('.projection-dialog')))return;
+ if(!projectionMode)return;
+ const bridge=window.AutoTelemetryProjection,bidirectional=typeof bridge.enqueueEdit==='function';
+ let syncStatus=null,receiptChanged=false;
+ if(bidirectional){
+  try{
+   syncStatus=JSON.parse(bridge.editStatus());if(syncStatus.error){projectionSyncNote=syncStatus.error;projectionStatus();return}
+   const receipt=syncStatus.receipt?.id||'';
+   receiptChanged=receipt!==projectionReceipt;
+   if(syncStatus.conflict&&syncStatus.conflict!==projectionConflict){projectionConflict=syncStatus.conflict;projectionNotice('Conflito de edição: mantida a versão do smartphone.')}
+   else if(syncStatus.count){projectionSyncNote=syncStatus.count+' alteração(ões) guardada(s) · à espera do smartphone';projectionStatus()}
+   else if(receiptChanged&&syncStatus.receipt?.accepted){projectionSyncNote='Alterações sincronizadas com o smartphone';projectionStatus()}
+   if(syncStatus.count&&projectionEditBase&&!force)return;
+  }catch(e){projectionSyncNote='Não foi possível verificar a sincronização';projectionStatus();return}
+ }
+ if(!force&&(projectionDirty||projectionFull&&(editing||liveTrip||document.querySelector('.projection-dialog'))||pageScrolling||pageSavePending))return;
  let raw='',revision='';try{
-  if(typeof window.AutoTelemetryProjection.snapshotRevision==='function'){revision=window.AutoTelemetryProjection.snapshotRevision();if(revision&&revision===lastProjectionRevision&&!force)return}
+  if(typeof window.AutoTelemetryProjection.snapshotRevision==='function'){revision=window.AutoTelemetryProjection.snapshotRevision();if(revision&&revision===lastProjectionRevision&&!force&&!receiptChanged)return}
   raw=window.AutoTelemetryProjection.readSnapshot()
  }catch(e){return}
- if(!raw)return;if(raw===lastProjectionRead&&!force){lastProjectionRevision=revision;return}
+ if(!raw)return;if(raw===lastProjectionRead&&!force&&!receiptChanged){lastProjectionRevision=revision;return}
  try{
   const snap=JSON.parse(raw);if(snap.version!==1||!snap.config||typeof snap.identity!=='string')return;
   const store=projectionFull&&snap.studio?normalizeSaveStore(snap.studio):null;
   const next=store?store.slots.find(s=>s.id===store.activeId).data:normalize(snap.config),same=snap.identity===projectionIdentity,phoneActive=next.active;
-  if(same&&!force&&phoneActive===projectionPhoneActive&&next.pages.some(p=>p.id===cfg.active))next.active=cfg.active;
+  if(!bidirectional&&same&&!force&&phoneActive===projectionPhoneActive&&next.pages.some(p=>p.id===cfg.active))next.active=cfg.active;
+  if(bidirectional){
+   let base=projectionEditState(next);
+   if(syncStatus?.count){
+    const queued=JSON.parse(bridge.editQueue()).pending;
+    if(!Array.isArray(queued))throw Error('Edit queue unavailable');
+    for(const edit of queued){
+     if(edit.identity!==snap.identity)continue;
+     const merged=applyProjectionChanges(base,edit.changes);
+     if(!merged){projectionNotice('Alterações pendentes em conflito · abre o smartphone para sincronizar.');break}
+     base=merged
+    }
+    next.pages=base.pages;next.ui=base.ui;next.active=base.active
+   }
+   projectionEditBase=projectionEditState(next);projectionReceipt=syncStatus?.receipt?.id||'';
+  }
   const reset=!same||force||next.car.powertrain!==cfg.car.powertrain;
   projectionApplying=true;
   if(force){finishTrip();projectionOverride=null}
@@ -1273,6 +1302,7 @@ function updateProjection(force=false){
   cfg=next;
   if(store){saveSlots=store.slots;activeSaveId=store.activeId}else if(projectionFull){const slot=makeSave('Save ativa · cópia limitada',cfg);saveSlots=[slot];activeSaveId=slot.id}else saveSlots[0].data=cfg;
   projectionIdentity=snap.identity;projectionPhoneActive=phoneActive;lastProjectionRead=raw;lastProjectionRevision=revision;projectionDirty=false;
+  if(bidirectional&&!syncStatus?.count&&!projectionSyncNote)projectionSyncNote='Dashboards sincronizados com o smartphone';
   themeBrowse=themeLibrary[cfg.ui.themeId].family;
   if(reset){phase=0;vals=realMode()?blankObdValues():{...initial};for(const k of Object.keys(history))delete history[k];if(!realMode())vals=powertrainStep(sensorTestStep(vals,0,.2),vals,0,.2,cfg.car.powertrain,true);sample()}
   if(realMode())vals=obdValues(nativeObdFrame);appearance();
@@ -1295,11 +1325,11 @@ if(projectionMode){
   inputObserver.observe(document.body,{childList:true,subtree:true});
   // Guard against accidental native pickers, including labels forwarding a click.
   for(const name of ['pointerdown','mousedown','touchstart','click','focusin'])document.addEventListener(name,e=>{const target=e.target;if(target?.matches?.('select,input[type=text],input[type=date],input[type=color],input[type=file]')){e.preventDefault();e.stopImmediatePropagation();target.blur?.();if(name==='click'&&target.type!=='file')target._projectionProxy?.click()}},{capture:true,passive:false});
-  $('export').disabled=true;$('import').disabled=true;$('choosePhoto').disabled=true;
+  $('export').disabled=true;$('import').disabled=true;$('choosePhoto').disabled=true;$('removePhoto').disabled=true;$('reset').disabled=true;$('carDemo').disabled=true;for(const [k] of carFields){const input=$('carField-'+k);if(input)input.disabled=true}
   $('export').title=$('import').title=$('choosePhoto').title='Disponível no smartphone';
  }
  cfg.format=projectionFormat();vals=realMode()?obdValues(nativeObdFrame):powertrainStep(sensorTestStep(vals,0,.2),vals,0,.2,cfg.car.powertrain,true);sample();appearance();if(projectionFull){drawProfile();syncOBD();projectionStatus()}show('dash');updateProjection();startSimulation();
  window.autoTelemetryProjectionReady=true;window.addEventListener('resize',resizeProjection);setInterval(()=>{if(!document.hidden){updateProjection();if(cfg.format!==projectionFormat())resizeProjection()}},1000);
 }else{sample();appearance();drawProfile();readings();save();syncOBD();show('dash');startSimulation()}
-if(obdBridge()){pollObd(true);setInterval(()=>{if(!document.hidden)pollObd()},500);document.addEventListener('visibilitychange',()=>{if(!document.hidden){pollObd(true);importObdTrips()}});if(window.AutoTelemetryAndroid){importObdTrips();setInterval(()=>{if(!document.hidden)importObdTrips()},5000)}}
+if(obdBridge()){pollObd(true);setInterval(()=>{if(!document.hidden)pollObd()},500);document.addEventListener('visibilitychange',()=>{if(!document.hidden){pollObd(true);importObdTrips()}});if(window.AutoTelemetryAndroid){pollProjectionEdits();importObdTrips();setInterval(()=>{if(!document.hidden)pollProjectionEdits()},750);setInterval(()=>{if(!document.hidden)importObdTrips()},5000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollProjectionEdits()})}}
 </script></body></html>
