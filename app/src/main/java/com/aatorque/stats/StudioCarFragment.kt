@@ -34,6 +34,15 @@ class StudioCarFragment : CarFragment() {
             web = view
             StudioWeb.configure(view, phone = false)
             view.webViewClient = object : StudioWeb.LocalClient(ctx) {
+                override fun onPageFinished(view: WebView, url: String) {
+                    if (url != StudioWeb.CAR_URL) return
+                    view.postDelayed({
+                        if (web === view) view.evaluateJavascript("window.autoTelemetryProjectionReady === true") { ready ->
+                            if (web === view && ready != "true") showFailure(root, view, "Dashboard initialization incomplete")
+                        }
+                    }, 3000)
+                }
+
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                     if (request.isForMainFrame) showFailure(root, view, error.description.toString())
                 }
