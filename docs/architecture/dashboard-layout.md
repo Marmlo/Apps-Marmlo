@@ -157,3 +157,12 @@ Fuel unit preference is per vehicle (L/100 km default, km/L, US mpg, UK mpg). IC
 
 ### v0.15.4.1 — Calendar selectors
 Statistics month selection uses Portuguese month abbreviations Jan–Dez and a separate year selector. Week selection uses ISO week-year and week number, Monday–Sunday, including week 53 where applicable; actual dates remain visible. Chart monthly labels use month abbreviations and weekly bins align with calendar Mondays, retaining partial boundary weeks. Tests checked 2,661 ISO weeks in 2000–2050, year transitions, partial weeks, month labels and JS syntax. Mobile/browser UI and deployment remain unverified.
+
+
+## v0.16 — Android integration milestone 1 (phone preview)
+
+The Android launcher opens TelemetryStudioActivity, an offline WebView containing the existing docs/preview assets at build time. The activity serves only allowlisted APK assets under a local HTTPS origin, blocks external navigation and network resources, and uses an explicit narrow bridge for JSON export and legacy settings. Android document picker integration is provided for importing JSON/photos and exporting saves/trips. WebView storage is separate from the website and legacy protobuf preferences; existing web saves must be exported/imported manually. The header labels this as an Android v0.16 preview; simulated values and recording limitations are unchanged.
+
+The original SettingsActivity remains accessible from Settings > Android integration > Abrir AA Torque original. CarService/MainCarActivity and native telemetry code remain unchanged. The application ID, SDK/Gradle versions, Java 17 configuration and upstream versionCode are retained to support an in-place debug reinstall. This is a staged phone UI integration, NOT a completed native instrument renderer or a new Android Auto dashboard. Next gate: user verifies the original AA Torque launches in DHU, pulls staging and builds/installs the new phone activity, tests storage/document pickers and rotation; then implement a shared persisted dashboard model and native car renderer with read-only driving interactions. The existing AA Torque projection integration is unofficial and availability on modern Android Auto hosts is not guaranteed. No real OBD support has been added in this milestone.
+
+Validation: inspected existing Android entry points and build configuration; shared HTML JavaScript syntax checked. New Kotlin/manifest/asset packaging has not yet been compiled or run on a device by the assistant.
