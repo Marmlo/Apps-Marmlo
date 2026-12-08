@@ -350,7 +350,7 @@ const projectionMode=!!window.AutoTelemetryProjection;
 let projectionFull=false;try{projectionFull=projectionMode&&window.AutoTelemetryProjection.fullUiEnabled()}catch(e){}
 if(projectionMode)document.body.classList.add('projection','preview-only');
 if(projectionFull)document.body.classList.add('projection-full');
-let lastProjectionPublished='',lastProjectionRead='',projectionIdentity='',projectionPhoneActive='',projectionOverride=null,projectionDirty=false,projectionApplying=false;
+let lastProjectionPublished='',lastProjectionRead='',projectionIdentity='',projectionPhoneActive='',projectionOverride=null,projectionDirty=false,projectionApplying=false,lastProjectionRevision='';
 const defs={rpm:['Engine speed','rpm',0,7000,100,0],speed:['Speed','km/h',0,240,1,0],boost:['Turbo boost','bar',0,2.5,.1,1],coolant:['Coolant','°C',0,130,1,0],load:['Engine load','%',0,100,1,0],voltage:['Battery voltage','V',0,16,.1,1],intake:['Intake temp.','°C',0,100,1,0],oil:['Oil temperature','°C',0,150,1,0],throttle:['Throttle','%',0,100,1,0],fuelNow:['Instant consumption','L/100 km',0,30,.1,1],fuelAvg:['Average consumption','L/100 km',0,30,.1,1],fuelLevel:['Fuel level','%',0,100,1,0],range:['Estimated range','km',0,1200,1,0],distance:['Trip distance','km',0,1000,.1,1],fuelUsed:['Fuel used','L',0,100,.1,1],fuelRate:['Fuel rate','L/h',0,40,.1,1]};
 Object.assign(defs,{"accelerator":["Accelerator pedal","%",0,100,1,0],"brake":["Brake pedal","%",0,100,1,0],"clutch":["Clutch pedal","%",0,100,1,0],"brakeSwitch":["Brake switch","",0,1,1,0],"torque":["Engine torque","Nm",0,500,1,0],"power":["Engine power","kW",0,250,1,0],"map":["Intake manifold pressure","kPa",0,300,1,0],"maf":["Mass air flow","g/s",0,250,0.1,1],"fuelPressure":["Fuel rail pressure","bar",0,2500,1,0],"gear":["Current gear","",0,8,1,0],"transTemp":["Transmission temperature","°C",0,150,1,0],"acceleration":["Longitudinal acceleration","m/s²",-10,10,0.1,1],"ambient":["Ambient temperature","°C",-40,60,1,0],"dpfSoot":["DPF soot load","%",0,100,1,0],"dpfPressure":["DPF differential pressure","kPa",0,50,0.1,1],"exhaustTemp":["Exhaust temperature","°C",0,950,1,0]});
 const sensorCategories=[{"id":"pedals","label":"Pedals","keys":["accelerator","throttle","brake","brakeSwitch","clutch"]},{"id":"engine","label":"Engine","keys":["rpm","load","torque","power"]},{"id":"air","label":"Turbo & intake","keys":["boost","map","maf","intake"]},{"id":"fuel","label":"Fuel","keys":["fuelNow","fuelAvg","fuelLevel","fuelRate","fuelUsed","range","fuelPressure"]},{"id":"temperature","label":"Temperatures","keys":["coolant","oil","ambient","transTemp"]},{"id":"driving","label":"Driving & transmission","keys":["speed","gear","acceleration","distance"]},{"id":"electrical","label":"Electrical","keys":["voltage"]},{"id":"emissions","label":"Emissions & DPF","keys":["dpfSoot","dpfPressure","exhaustTemp"]}];
@@ -971,8 +971,11 @@ if(window.AutoTelemetryAndroid){
 }
 function updateProjection(force=false){
  if(!projectionMode||projectionFull&&!force&&(projectionDirty||editing||liveTrip||document.querySelector('.projection-dialog')))return;
- let raw='';try{raw=window.AutoTelemetryProjection.readSnapshot()}catch(e){return}
- if(!raw||raw===lastProjectionRead&&!force)return;
+ let raw='',revision='';try{
+  if(typeof window.AutoTelemetryProjection.snapshotRevision==='function'){revision=window.AutoTelemetryProjection.snapshotRevision();if(revision&&revision===lastProjectionRevision&&!force)return}
+  raw=window.AutoTelemetryProjection.readSnapshot()
+ }catch(e){return}
+ if(!raw)return;if(raw===lastProjectionRead&&!force){lastProjectionRevision=revision;return}
  try{
   const snap=JSON.parse(raw);if(snap.version!==1||!snap.config||typeof snap.identity!=='string')return;
   const store=projectionFull&&snap.studio?normalizeSaveStore(snap.studio):null;
@@ -985,7 +988,7 @@ function updateProjection(force=false){
   if(projectionFull){editing=false;cleanPreview=false;selectedBlock=null;placement=null;undoStack=[];selectedTripId=null;closeOverlay(false);cancelDrag()}
   cfg=next;
   if(store){saveSlots=store.slots;activeSaveId=store.activeId}else if(projectionFull){const slot=makeSave('Save ativa · cópia limitada',cfg);saveSlots=[slot];activeSaveId=slot.id}else saveSlots[0].data=cfg;
-  projectionIdentity=snap.identity;projectionPhoneActive=phoneActive;lastProjectionRead=raw;projectionDirty=false;
+  projectionIdentity=snap.identity;projectionPhoneActive=phoneActive;lastProjectionRead=raw;lastProjectionRevision=revision;projectionDirty=false;
   themeBrowse=themeLibrary[cfg.ui.themeId].family;
   if(reset){phase=0;vals={...initial};for(const k of Object.keys(history))delete history[k];vals=powertrainStep(sensorTestStep(vals,0,.2),vals,0,.2,cfg.car.powertrain,true);sample()}
   appearance();
