@@ -1,6 +1,6 @@
 # Auto Telemetry — Dashboard layout contract v3
 
-Status: Web Studio v0.15.2 prototype. Android implementation is not yet ported.
+Status: Web Studio v0.15.3 prototype. Android implementation is not yet ported.
 This is the contract to carry into the AA Torque fork, not a requirement to embed the web UI in Android.
 
 ## Coordinate model
@@ -138,3 +138,11 @@ The optional Advanced Sensor Demo button adds three editable dashboards to exist
 
 ### v0.15.2 — Consumption preference correction
 Fuel unit preference is per vehicle (L/100 km default, km/L, US mpg, UK mpg). ICE and MHEV expose fuel preferences only, HEV exposes fuel as primary and electric consumption as complementary, PHEV exposes both, BEV exposes electric only. Electrical monitoring remains available for MHEV. Fuel/energy stored values remain canonical; conversions apply to instantaneous/average instruments, simulator outputs, trip summary and history. Reciprocal units return unavailable for zero consumption. Existing profiles migrate to L/100 km. Five powertrain visibility cases, conversions, profile roundtrip and 7,296 fuel instrument generation cases checked computationally; mobile visual validation remains pending.
+
+
+## v0.15.3 — Independent save files and historical demo
+
+- Save files use a versioned localStorage envelope (autoTelemetryStudio.saves.v1) with activeId and up to 20 named slots. Each slot contains an independent complete v3 configuration, including its garage, vehicle profiles, dashboards, theme preferences, OBD settings and trip records. The existing v2 storage is migrated into the personal slot and left untouched as a legacy backup. The personal slot stays active on first migration. A separate, clearly identified synthetic history slot is created initially; no demo trips are inserted into personal history. Deleting the demo slot does not recreate it on subsequent loads; the user can explicitly create a new demo slot. New personal slots start with default dashboards and no history. Deleting the last slot creates a blank replacement.
+- Save files settings support opening, renaming, deleting, creating blank/demo saves and exporting/importing JSON. Import accepts the previous raw configuration format and the new named save envelope; import creates a separate slot. Reset affects only the active slot. Switching an active recording requires confirmation and finalizes it as interrupted before changing slots. A failed storage write does not activate or delete a slot. Storage is browser-local, subject to quota; JSON export is recommended for durable backup.
+- Historical fixture: 25 synthetic completed trips (24 in Jan–Dec 2026 up to Dec 7, one Nov 16 2025), 1,417 km total, 41 samples per trip, a sample Qashqai mild-hybrid profile and explicit fixture markers. Annual statistics includes a year selector. All demo values are fictional, not actual vehicle measurements.
+- Computational tests verified counts, date bounds, speed/distance sample integration, trip normalization, save roundtrip and isolation, empty save and JavaScript syntax. Browser persistence/switching UX, actual rendering and deployment remain unverified.
