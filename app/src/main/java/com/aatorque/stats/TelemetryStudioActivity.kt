@@ -210,6 +210,16 @@ class TelemetryStudioActivity : AppCompatActivity() {
         fun obdAckTrip(id: String) = ObdTripJournal.ack(this@TelemetryStudioActivity,id)
 
         @JavascriptInterface
+        fun projectionEdits(): String = StudioEditQueue.state(this@TelemetryStudioActivity)
+
+        @JavascriptInterface
+        fun projectionEditStatus(): String = StudioEditQueue.status(this@TelemetryStudioActivity)
+
+        @JavascriptInterface
+        fun resolveProjectionEdit(id: String,accepted: Boolean): Boolean =
+            StudioEditQueue.resolve(this@TelemetryStudioActivity,id,accepted)
+
+        @JavascriptInterface
         fun publishProjection(json: String): Boolean =
             StudioProjection.publish(this@TelemetryStudioActivity, json)
 
