@@ -36,6 +36,7 @@ class MainCarActivity : CarActivity() {
             updateStatusBarTitle()
         }
     }
+    private var studioProjection = false
     private var inBg = false
     private var awaitingTheme: String? = null
     private var lastTheme: String? = null
@@ -54,15 +55,18 @@ class MainCarActivity : CarActivity() {
     @OptIn(DelicateCoroutinesApi::class)
     override fun onCreate(bundle: Bundle?) {
         super.onCreate(bundle)
+        studioProjection = !StudioProjection.useLegacy(this)
         val data = runBlocking {
             dataStore.data.first()
         }
-        GlobalScope.launch {
-            dataStore.data.map {
-                it.selectedTheme
-            }.distinctUntilChanged().drop(1).collect(
-                this@MainCarActivity::recreateWithTheme
-            )
+        if (!studioProjection) {
+            GlobalScope.launch {
+                dataStore.data.map {
+                    it.selectedTheme
+                }.distinctUntilChanged().drop(1).collect(
+                    this@MainCarActivity::recreateWithTheme
+                )
+            }
         }
         setLocalTheme(data.selectedTheme)
         setContentView(R.layout.activity_car_main)
@@ -74,13 +78,19 @@ class MainCarActivity : CarActivity() {
         val fragmentManager = supportFragmentManager
 
         //set fragments:
-        val carfragment: CarFragment = DashboardFragment()
-        fragmentManager.beginTransaction()
-            .add(R.id.fragment_container, carfragment, FRAGMENT_CAR)
-            .detach(carfragment)
-            .commitNow()
+        val restored = fragmentManager.findFragmentByTag(FRAGMENT_CAR)
+        val matching = if (studioProjection) restored is StudioCarFragment else restored is DashboardFragment
+        val carfragment: CarFragment = if (matching) restored as CarFragment else {
+            if (restored != null) fragmentManager.beginTransaction().remove(restored).commitNow()
+            val fresh: CarFragment = if (studioProjection) StudioCarFragment() else DashboardFragment()
+            fragmentManager.beginTransaction()
+                .add(R.id.fragment_container, fresh, FRAGMENT_CAR)
+                .detach(fresh)
+                .commitNow()
+            fresh
+        }
         var initialFragmentTag: String? = FRAGMENT_CAR
-        if (bundle != null && bundle.containsKey(CURRENT_FRAGMENT_KEY)) {
+        if (!studioProjection && bundle != null && bundle.containsKey(CURRENT_FRAGMENT_KEY)) {
             initialFragmentTag = bundle.getString(CURRENT_FRAGMENT_KEY)
         }
         switchToFragment(initialFragmentTag)
@@ -107,6 +117,7 @@ class MainCarActivity : CarActivity() {
     }
 
     fun recreateWithTheme(selectedTheme: String) {
+        if (studioProjection) return
         if (inBg) {
             awaitingTheme = selectedTheme
             return
