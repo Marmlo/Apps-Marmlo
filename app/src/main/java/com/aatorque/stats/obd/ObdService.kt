@@ -63,10 +63,14 @@ class ObdService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if(intent?.action==ACTION_STOP){stopping.set(true);closeConnection();stopSelf();return START_NOT_STICKY}
         if(intent?.action!=ACTION_START){stopSelf();return START_NOT_STICKY}
-        if(started)return START_NOT_STICKY
+        if(started){
+            val incoming=intent.getLongExtra("token",-1L)
+            if(incoming!=token){ObdRuntime.publish(incoming,ObdRuntime.status("error",intent.getStringExtra("identity").orEmpty(),"A sessão anterior ainda está a terminar"));ObdRuntime.release(incoming)}
+            return START_NOT_STICKY
+        }
         token=intent.getLongExtra("token",-1L)
         identity=intent.getStringExtra("identity").orEmpty()
-        if(!ObdRuntime.valid(token)){stopSelf();return START_NOT_STICKY}
+        if(!ObdRuntime.valid(token)){ObdRuntime.release(token);stopSelf();return START_NOT_STICKY}
         val transport=intent.getStringExtra("transport").orEmpty()
         val address=intent.getStringExtra("address").orEmpty()
         val port=intent.getIntExtra("port",35000)
@@ -115,6 +119,7 @@ class ObdService : Service() {
         }
         runCatching { wake?.let { if(it.isHeld)it.release() } }
         wake=null
+        ObdRuntime.release(token)
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
