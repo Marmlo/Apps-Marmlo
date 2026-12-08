@@ -20,7 +20,8 @@ import timber.log.Timber
 
 /**
  * Stationary-only experimental projection using the same instrument renderer as the phone.
- * Only dashboard navigation is exposed. No document access, editing, exports or trip recording.
+ * Normal mode exposes dashboard navigation. Opt-in stationary Studio mode uses a temporary
+ * local copy with editing/statistics. Neither mode writes the phone saves or accesses documents.
  */
 class StudioCarFragment : CarFragment() {
     private var web: WebView? = null
@@ -85,7 +86,7 @@ class StudioCarFragment : CarFragment() {
     }
 
     override fun setupStatusBar(sc: StatusBarController) {
-        sc.setTitle("")
+        sc.hideTitle()
     }
 
     override fun onResume() {
