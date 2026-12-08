@@ -7,10 +7,7 @@ import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,7 +17,6 @@ import com.aatorque.prefs.SettingsActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayInputStream
 
 /**
  * v0.16 first Android milestone: local, offline phone UI.
@@ -62,42 +58,9 @@ class TelemetryStudioActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         studio = WebView(this)
         setContentView(studio)
-        studio.setBackgroundColor(android.graphics.Color.BLACK)
-        studio.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            allowFileAccess = false
-            allowContentAccess = false
-            @Suppress("DEPRECATION")
-            allowFileAccessFromFileURLs = false
-            @Suppress("DEPRECATION")
-            allowUniversalAccessFromFileURLs = false
-            javaScriptCanOpenWindowsAutomatically = false
-            setSupportMultipleWindows(false)
-            mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-        }
-        studio.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
-
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
-                val url = request.url
-                if (url.scheme == "https" && url.host == HOST && url.port == -1 && request.method == "GET") {
-                    val asset = when (url.path) {
-                        "/studio/index.html" -> "index.html" to "text/html"
-                        "/studio/manifest.webmanifest" -> "manifest.webmanifest" to "application/manifest+json"
-                        "/studio/icon.svg" -> "icon.svg" to "image/svg+xml"
-                        else -> null
-                    }
-                    if (asset != null) {
-                        val input = runCatching { assets.open(asset.first) }.getOrNull()
-                        if (input != null) return WebResourceResponse(asset.second, "UTF-8", 200, "OK",
-                            mapOf("Content-Security-Policy" to "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; base-uri 'none'; frame-src 'none'; connect-src 'none'; form-action 'none'",
-                                "Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff"), input)
-                    }
-                }
-                return WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
-            }
-        }
+        StudioWeb.configure(studio, phone = true)
+        studio.webViewClient = StudioWeb.LocalClient(this)
+        updateSystemBars(false)
         studio.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(webView: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 fileCallback?.onReceiveValue(null)
@@ -120,10 +83,35 @@ class TelemetryStudioActivity : AppCompatActivity() {
                 ) { handled -> if (handled != "true") finish() }
             }
         })
-        studio.loadUrl("https://$HOST/studio/index.html")
+        studio.loadUrl(StudioWeb.PHONE_URL)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun updateSystemBars(light: Boolean) {
+        window.statusBarColor = if (light) android.graphics.Color.WHITE else android.graphics.Color.rgb(17, 19, 23)
+        window.navigationBarColor = if (light) android.graphics.Color.WHITE else android.graphics.Color.rgb(17, 19, 23)
+        val mask = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        val old = window.decorView.systemUiVisibility
+        window.decorView.systemUiVisibility = (old and mask.inv()) or (if (light) mask else 0)
     }
 
     private inner class StudioBridge {
+        @JavascriptInterface
+        fun publishProjection(json: String): Boolean =
+            StudioProjection.publish(this@TelemetryStudioActivity, json)
+
+        @JavascriptInterface
+        fun legacyProjection(): Boolean = StudioProjection.useLegacy(this@TelemetryStudioActivity)
+
+        @JavascriptInterface
+        fun setLegacyProjection(value: Boolean): Boolean =
+            StudioProjection.setLegacy(this@TelemetryStudioActivity, value)
+
+        @JavascriptInterface
+        fun setSystemBars(light: Boolean) {
+            runOnUiThread { if (!isDestroyed) updateSystemBars(light) }
+        }
+
         @JavascriptInterface
         fun exportJson(filename: String, json: String) {
             // Only packaged local UI can access this bridge. No arbitrary paths or network.
@@ -170,7 +158,4 @@ class TelemetryStudioActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    companion object {
-        private const val HOST = "appassets.androidplatform.net"
-    }
 }
