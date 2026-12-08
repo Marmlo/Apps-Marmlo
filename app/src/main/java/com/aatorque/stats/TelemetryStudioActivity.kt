@@ -69,14 +69,17 @@ class TelemetryStudioActivity : AppCompatActivity() {
         val state = runCatching { JSONObject(ObdRuntime.read(this)).optString("state") }.getOrDefault("")
         if (state in setOf("connecting","connected")) return
         if (identity.isBlank() || identity.length > 300 || transport !in setOf("bluetooth","wifi")) return
-        if (transport == "wifi" && (!ObdService.localIpv4(address) || port !in 1..65535)) return
+        if (transport == "wifi" && (!ObdService.localIpv4(address) || port !in 1..65535)) { Toast.makeText(this,"IP local ou porta inválidos",Toast.LENGTH_SHORT).show();return }
         if (transport == "bluetooth" && !android.bluetooth.BluetoothAdapter.checkBluetoothAddress(address.uppercase())) return
-        val token=ObdRuntime.begin(this,identity)
+        val token=ObdRuntime.begin(this,identity) ?: run {
+            Toast.makeText(this,"A sessão anterior ainda está a terminar. Tenta novamente.",Toast.LENGTH_SHORT).show()
+            return
+        }
         val intent=Intent(this,ObdService::class.java).setAction(ObdService.ACTION_START)
             .putExtra("token",token).putExtra("transport",transport).putExtra("address",address)
             .putExtra("port",port).putExtra("identity",identity).putExtra("powertrain",powertrain)
         try { ContextCompat.startForegroundService(this,intent) }
-        catch(e: Exception){ObdRuntime.publish(token,ObdRuntime.status("error",identity,"Não foi possível iniciar: "+e.javaClass.simpleName))}
+        catch(e: Exception){ObdRuntime.publish(token,ObdRuntime.status("error",identity,"Não foi possível iniciar: "+e.javaClass.simpleName));ObdRuntime.release(token)}
     }
 
     private val openDocument = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
