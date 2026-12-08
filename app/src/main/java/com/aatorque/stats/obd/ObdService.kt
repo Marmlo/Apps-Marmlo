@@ -244,7 +244,8 @@ class ObdService : Service() {
                     }
                     if(!coherent("map","baro"))values.remove("boost")
                     if(!coherent("torquePercent","torqueReference")){values.remove("torque");values.remove("power")}
-                    if(!coherent("torquePercent","rpm"))values.remove("power")
+                    if(!coherent("torquePercent","rpm")||!coherent("torqueReference","rpm"))values.remove("power")
+                    if(!values.containsKey("power")){values.remove("engineHp");values.remove("engineCv")}
                     if(!coherent("speed","fuelRate"))values.remove("fuelNow")
                     if(raw.containsKey("speed"))acceleration?.takeIf { at-it.at<=3000 }?.let { values["acceleration"]=it.value }
                     val dt=((at-lastTick)/1000.0).coerceIn(0.0,2.0);lastTick=at
