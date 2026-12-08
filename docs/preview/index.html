@@ -927,7 +927,7 @@ function restrictRealProjection(){
 }
 function pollObd(force=false){
  const next=readObdFrame(),wasReal=realMode(),changed=wasReal!==(next.mode==='real');nativeObdFrame=next;
- if(changed){if(liveTrip)finishTrip();stop();for(const k of Object.keys(history))delete history[k];lastObdKey='';statsSource=realMode()?'obd':'simulation';selectedTripId=null;if(!realMode()){vals={...initial};phase=0;startSimulation()}}
+ if(changed){if(realMode())vals=blankObdValues();if(liveTrip)finishTrip();stop();for(const k of Object.keys(history))delete history[k];lastObdKey='';statsSource=realMode()?'obd':'simulation';selectedTripId=null;if(!realMode()){vals={...initial};phase=0;startSimulation()}}
  if(realMode()){
   restrictRealProjection();if(timer)stop();
   const valid=obdFrameUsable(next),key=[obdIdentity(),next.identity,next.state,valid,next.timestamp,next.sequence].join('|');
