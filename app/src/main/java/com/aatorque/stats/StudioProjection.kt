@@ -17,7 +17,7 @@ import java.io.File
  * The projection never writes the phone WebView's save store.
  */
 object StudioProjection {
-    private const val MAX_BYTES = 3_000_000
+    private const val MAX_BYTES = 8_000_000
     private var lastPublished: String? = null
 
     private fun file(context: Context) =
@@ -51,6 +51,14 @@ object StudioProjection {
             if (source.baseFile.length() > MAX_BYTES) "" else source.readFully().toString(Charsets.UTF_8)
         }.getOrDefault("")
     }
+
+    fun fullUiEnabled(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences("studio_projection", Context.MODE_PRIVATE)
+            .getBoolean("full_ui", false)
+
+    fun setFullUi(context: Context, value: Boolean): Boolean =
+        context.applicationContext.getSharedPreferences("studio_projection", Context.MODE_PRIVATE)
+            .edit().putBoolean("full_ui", value).commit()
 
     fun useLegacy(context: Context): Boolean =
         context.applicationContext.getSharedPreferences("studio_projection", Context.MODE_PRIVATE)
