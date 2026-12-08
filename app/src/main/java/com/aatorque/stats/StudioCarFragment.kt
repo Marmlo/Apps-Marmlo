@@ -28,7 +28,8 @@ import com.aatorque.stats.obd.ObdRuntime
 /**
  * Stationary-only experimental projection using the same instrument renderer as the phone.
  * Normal mode exposes dashboard navigation. Opt-in stationary Studio mode uses a temporary
- * local copy with editing/statistics. Neither mode writes the phone saves or accesses documents.
+ * local copy with editing/statistics. Dashboard edits are queued for the phone to merge.
+ * Neither mode directly writes the phone saves or accesses documents.
  */
 class StudioCarFragment : CarFragment() {
     private var web: WebView? = null
@@ -95,7 +96,7 @@ class StudioCarFragment : CarFragment() {
                     return true
                 }
             }
-            view.addJavascriptInterface(ReadOnlyBridge(ctx.applicationContext), "AutoTelemetryProjection")
+            view.addJavascriptInterface(ProjectionBridge(ctx.applicationContext), "AutoTelemetryProjection")
             root.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             view.loadUrl(StudioWeb.CAR_URL)
         } catch (e: Exception) {
@@ -151,7 +152,16 @@ class StudioCarFragment : CarFragment() {
         super.onDestroyView()
     }
 
-    private class ReadOnlyBridge(private val context: Context) {
+    private class ProjectionBridge(private val context: Context) {
+        @JavascriptInterface
+        fun enqueueEdit(json: String): String = StudioEditQueue.enqueue(context,json)
+
+        @JavascriptInterface
+        fun editQueue(): String = StudioEditQueue.state(context)
+
+        @JavascriptInterface
+        fun editStatus(): String = StudioEditQueue.status(context)
+
         @JavascriptInterface
         fun readSnapshot(): String = StudioProjection.read(context)
 
