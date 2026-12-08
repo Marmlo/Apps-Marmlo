@@ -20,6 +20,7 @@ import java.io.File
 object StudioProjection {
     private const val MAX_BYTES = 8_000_000
     private var lastPublished: String? = null
+    private var generation = 0L
 
     private fun file(context: Context) =
         AtomicFile(File(context.applicationContext.filesDir, "studio_projection_v1.json"))
@@ -38,11 +39,18 @@ object StudioProjection {
             output.write(bytes)
             destination.finishWrite(output)
             lastPublished = json
+            generation++
             true
         } catch (_: Exception) {
             destination.failWrite(output)
             false
         }
+    }
+
+    @Synchronized
+    fun revision(context: Context): String {
+        val source = file(context).baseFile
+        return "${source.lastModified()}:${source.length()}:$generation"
     }
 
     @Synchronized
