@@ -1,6 +1,16 @@
 package com.aatorque.stats
 
 import android.annotation.SuppressLint
+import android.Manifest
+import android.bluetooth.BluetoothManager
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import com.aatorque.stats.obd.ObdRuntime
+import com.aatorque.stats.obd.ObdService
+import com.aatorque.stats.obd.ObdTripJournal
+import org.json.JSONArray
+import org.json.JSONObject
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -26,6 +36,48 @@ class TelemetryStudioActivity : AppCompatActivity() {
     private lateinit var studio: WebView
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingExport: String? = null
+    private var obdRecovered = false
+    private val bluetoothPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) Toast.makeText(this, "Permissão Bluetooth necessária para ligar o adaptador", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun bluetoothAllowed(): Boolean =
+        Build.VERSION.SDK_INT < 31 || ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+
+    @SuppressLint("MissingPermission")
+    private fun pairedObdDevices(): String {
+        if (!bluetoothAllowed()) return JSONObject().put("permission",false).put("devices",JSONArray()).toString()
+        return runCatching {
+            val adapter = getSystemService(BluetoothManager::class.java).adapter
+            val list = JSONArray()
+            adapter?.bondedDevices?.sortedBy { it.name ?: it.address }?.forEach {
+                list.put(JSONObject().put("name",it.name ?: "Bluetooth").put("address",it.address))
+            }
+            JSONObject().put("permission",true).put("enabled",adapter?.isEnabled == true).put("devices",list).toString()
+        }.getOrElse { JSONObject().put("permission",true).put("devices",JSONArray()).put("error","Bluetooth indisponível").toString() }
+    }
+
+    private fun startObdSession(transport: String, address: String, port: Int, identity: String, powertrain: String) {
+        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+            Toast.makeText(this,"Abre o Auto Telemetry no smartphone para ligar",Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (transport == "bluetooth" && !bluetoothAllowed()) {
+            if (Build.VERSION.SDK_INT >= 31) bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            return
+        }
+        val state = runCatching { JSONObject(ObdRuntime.read(this)).optString("state") }.getOrDefault("")
+        if (state in setOf("connecting","connected")) return
+        if (identity.isBlank() || identity.length > 300 || transport !in setOf("bluetooth","wifi")) return
+        if (transport == "wifi" && (!ObdService.localIpv4(address) || port !in 1..65535)) return
+        if (transport == "bluetooth" && !android.bluetooth.BluetoothAdapter.checkBluetoothAddress(address.uppercase())) return
+        val token=ObdRuntime.begin(this,identity)
+        val intent=Intent(this,ObdService::class.java).setAction(ObdService.ACTION_START)
+            .putExtra("token",token).putExtra("transport",transport).putExtra("address",address)
+            .putExtra("port",port).putExtra("identity",identity).putExtra("powertrain",powertrain)
+        try { ContextCompat.startForegroundService(this,intent) }
+        catch(e: Exception){ObdRuntime.publish(token,ObdRuntime.status("error",identity,"Não foi possível iniciar: "+e.javaClass.simpleName))}
+    }
 
     private val openDocument = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val callback = fileCallback
@@ -96,6 +148,47 @@ class TelemetryStudioActivity : AppCompatActivity() {
     }
 
     private inner class StudioBridge {
+        @JavascriptInterface
+        fun obdSnapshot(): String = ObdRuntime.read(this@TelemetryStudioActivity)
+
+        @JavascriptInterface
+        fun obdPaired(): String = pairedObdDevices()
+
+        @JavascriptInterface
+        fun obdPermission() {
+            runOnUiThread { if (Build.VERSION.SDK_INT >= 31 && !bluetoothAllowed() && !isDestroyed) bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT) }
+        }
+
+        @JavascriptInterface
+        fun obdStart(transport: String,address: String,port: Int,identity: String,powertrain: String) {
+            runOnUiThread { if (!isDestroyed) startObdSession(transport,address,port,identity,powertrain) }
+        }
+
+        @JavascriptInterface
+        fun obdStop() {
+            runOnUiThread { stopService(Intent(this@TelemetryStudioActivity,ObdService::class.java)) }
+        }
+
+        @JavascriptInterface
+        fun obdDemo() {
+            runOnUiThread {
+                stopService(Intent(this@TelemetryStudioActivity,ObdService::class.java))
+                ObdRuntime.demo(this@TelemetryStudioActivity)
+            }
+        }
+
+        @JavascriptInterface
+        fun obdTrips(): String {
+            if(!obdRecovered){
+                obdRecovered=true
+                ObdRuntime.recoverIfNewProcess(this@TelemetryStudioActivity)
+            }
+            return ObdTripJournal.list(this@TelemetryStudioActivity)
+        }
+
+        @JavascriptInterface
+        fun obdAckTrip(id: String) = ObdTripJournal.ack(this@TelemetryStudioActivity,id)
+
         @JavascriptInterface
         fun publishProjection(json: String): Boolean =
             StudioProjection.publish(this@TelemetryStudioActivity, json)
