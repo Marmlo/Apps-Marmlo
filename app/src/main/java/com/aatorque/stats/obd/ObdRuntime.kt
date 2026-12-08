@@ -11,10 +11,13 @@ import java.util.UUID
 object ObdRuntime {
     @Volatile private var frame = ""
     @Volatile private var generation = 0L
+    private var reserved: Long? = null
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("obd_runtime", Context.MODE_PRIVATE)
 
-    @Synchronized fun begin(c: Context, identity: String): Long {
+    @Synchronized fun begin(c: Context, identity: String): Long? {
+        if(reserved!=null)return null
         generation++
+        reserved=generation
         prefs(c).edit().putBoolean("real", true).commit()
         frame = status("connecting", identity, "A ligar ao adaptador").toString()
         return generation
@@ -22,6 +25,7 @@ object ObdRuntime {
     @Synchronized fun recoverIfNewProcess(c: Context) {
         if(generation==0L)ObdTripJournal.recover(c)
     }
+    @Synchronized fun release(token: Long) { if(reserved==token)reserved=null }
     fun valid(token: Long) = generation == token
     @Synchronized fun publish(token: Long, value: JSONObject) {
         if (valid(token)) frame = value.toString()
@@ -35,6 +39,7 @@ object ObdRuntime {
     }
     @Synchronized fun demo(c: Context) {
         generation++
+        reserved=null
         prefs(c).edit().putBoolean("real", false).commit()
         frame = ""
     }
@@ -118,9 +123,9 @@ internal class ObdTrip(private val identity: String, private val powertrain: Str
             if(speed>1) moving+=dt
         }
         val rate=values["fuelRate"]
-        if(rate!=null && powertrain!="bev") {
+        if(rate!=null && speed!=null && powertrain!="bev") {
             fuel+=rate.coerceAtLeast(0.0)*dt/3600; fuelSeconds+=dt
-            if(speed!=null) fuelDistance+=speed.coerceAtLeast(0.0)*dt/3600
+            fuelDistance+=speed.coerceAtLeast(0.0)*dt/3600
         }
         values["rpm"]?.let { rpmSum+=it*dt;rpmSeconds+=dt }
         values["coolant"]?.let { maxCoolant=maxOf(maxCoolant?:it,it) }
