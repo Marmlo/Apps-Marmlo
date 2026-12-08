@@ -135,6 +135,7 @@ class StudioCarFragment : CarFragment() {
     override fun onResume() {
         super.onResume()
         web?.onResume()
+        web?.evaluateJavascript("window.revlineProjectionRefresh && window.revlineProjectionRefresh()", null)
     }
 
     override fun onPause() {
