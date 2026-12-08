@@ -1,6 +1,6 @@
 {
-  "name": "Auto Telemetry Studio",
-  "short_name": "Telemetry",
+  "name": "Revline Studio",
+  "short_name": "Revline",
   "id": "./",
   "start_url": "./",
   "scope": "./",
