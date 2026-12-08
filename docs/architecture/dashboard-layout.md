@@ -1,0 +1,51 @@
+# Auto Telemetry — Dashboard layout contract v3
+
+Status: Web Studio v0.6 prototype. Android implementation is not yet ported.
+This is the contract to carry into the AA Torque fork, not a requirement to embed the web UI in Android.
+
+## Coordinate model
+
+The JSON export uses schema version 3. A page has a stable id, name, shared blocks and independent layouts for each display format. Each block has id, sensor and type (gauge, number, bar, chart); the legacy size property is only used for migration. Rectangles use zero-based integer coordinates (x,y) and positive integer spans (w,h). All positions are logical grid cells, never screen pixels.
+
+```json
+{
+  "version": 3,
+  "format": "standard",
+  "active": "engine-page",
+  "pages": [{
+    "id": "engine-page",
+    "name": "Engine Performance",
+    "blocks": [{"id":"rpm-block","sensor":"rpm","type":"gauge","size":"normal"}],
+    "layouts": {
+      "standard": {"cols":6,"rows":6,"rects":{"rpm-block":{"x":0,"y":0,"w":2,"h":2}}},
+      "wide": {"cols":8,"rows":4,"rects":{"rpm-block":{"x":0,"y":0,"w":2,"h":2}}},
+      "portrait": {"cols":6,"rows":10,"rects":{"rpm-block":{"x":0,"y":0,"w":2,"h":3}}}
+    }
+  }]
+}
+```
+
+The example omits unrelated UI, vehicle profile and OBD preferences, which remain part of the full configuration export.
+
+| Format key | Reference canvas | Default columns × rows |
+| --- | --- | --- |
+| standard | 960 × 540 (16:9) | 6 × 6 |
+| wide | 1200 × 480 (5:2) | 8 × 4 |
+| portrait | 720 × 960 (3:4) | 6 × 10 |
+
+Limits: 2–12 columns, 2–16 rows, 60 blocks per page, 30 pages. Grid dimensions and rectangles are saved independently per page and format. The same sensors and display types are shared across formats; adding/removing a block affects all three. New blocks in other formats are placed in available cells (grid may expand if necessary). Overlap and out-of-bounds rectangles are invalid; shrinking a grid must not discard blocks. Existing layouts are migrated from ordered v2 blocks; IDs and coordinates persist after subsequent v3 loads.
+
+## Editor behavior
+
+- Enter edit mode via navigation or long press while stationary. Editing displays a grid and a dedicated toolbar.
+- Drag a block to any unoccupied position. Show valid/invalid target footprint and commit only valid rectangles. Drag bottom-right handle to resize, or select dimensions from a visual cell matrix.
+- A docked inspector occupies its own region beside the dashboard (below in portrait); it must not cover the canvas.
+- Add a block by selecting a sensor and display type, then tapping a free cell. Resize as desired. Remove, undo, or finish without losing persisted layout.
+- Navigation remains accessible. Screen format controls are development-preview controls, not necessarily controls to expose in the production car UI.
+- Preserve the My Car and Settings routes, theme colors and user preferences.
+
+## Android port requirements
+
+Implement the equivalent model and validation rules in the native AA Torque code, using the existing telemetry pipeline for sensor values. Choose an appropriate format based on the actual available content area, not the physical device resolution alone; adapt font sizes and widget renderer to measured cell bounds. Preserve logical positions on rotation and window changes. Implement persistent storage and versioned JSON import/export. Keep configuration editing stationary-only, subject to Android Auto host restrictions. Verify with a real head unit and the actual Nissan ECU; browser demo values do not demonstrate OBD compatibility.
+
+Web prototype model tests: both templates in all three formats, overlap/bounds rejection, free-cell placement, custom grid resize, stable IDs and JSON roundtrip, v2 migration, and creation of a block in all layouts. Touch gestures, browser rendering and native Android compatibility still require validation.
