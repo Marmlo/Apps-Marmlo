@@ -71,3 +71,18 @@ For native Android, preserve this separation between content measurement and ove
 - Block editor: a dedicated screen replaces the dashboard content rather than overlapping it; includes a live block preview, sensor categories, visual instrument gallery, label/unit options and dimensions. Done returns to the same selected block in the layout editor; valid changes autosave. Grid and Add also use dedicated screens. Add returns to placement mode.
 
 This supersedes earlier guidance about floating inspector and translucent overlays. No changes to the saved schema or stable renderer IDs. Actual native port and browser gesture/geometry verification still pending. Test same block bounds across normal/layout modes for standard, wide and portrait, including detail return, preview, duplication, deletion and undo. Editing in production remains stationary-only.
+
+## v0.12 — Adaptive instruments and theme-specific options
+
+The HTML preview now uses a shared measured SVG renderer for dashboard blocks, editor previews and instrument gallery. Its logical viewport is the actual inner block width and height (not screen resolution or grid cell count). Draw labels, readings and graphics inside bounded content regions; use aspect-aware side-by-side layouts for very wide widgets and stacked/centered layouts otherwise. Size tiers: compact when width <88 or height <64 logical px; expanded at width >=200 and height >=145; standard otherwise. Extremely small content areas (<27 px wide or <15 px high) prioritize the reading over decorative graphics. Real-device legibility at those sizes is not guaranteed. Missing data is an em dash; do not interpret a missing value as zero. Preserve existing layout coordinates.
+
+Renderer groups and IDs:
+- Numeric: number, big, split, minimalNumber, gear.
+- Gauges: gauge, needle, ring, boost, half, radialTicks.
+- Bars: bar, vertical, segments, tachometer, pedal, fill, dual.
+- Graphs: chart, area, step, trend, strip, batteryGraph.
+- Utility: batteryFill, batteryCells, tank, thermometer, status, balance.
+
+The battery-shaped graph shows telemetry history, not an inferred charge level. Voltage and percentage-valued sensors may use it; battery fill/cells are restricted to percentage sensors. Binary/gear sensors retain specialized choices. All 16 former renderer IDs remain valid with their former supported sensors. Schema v3 is additive: ui.themeOptions.minimal stores roundness (square/soft/round), border (none/subtle/strong), labels (muted/bright), glow (boolean); ui.themeOptions.racing stores ticks (off/light/dense), frame (cut/square/rail), graph (technical/clean), stripes, italic and glow (booleans). Missing or invalid fields are normalized; global colors, layout coordinates and per-block configuration survive migration. Reset this theme changes only the selected theme's options.
+
+Native port: use a measured vector/canvas renderer with the same stable IDs and adaptive visual semantics; choose internal geometry by actual available content dimensions. Keep separate theme profiles. Test each format and size tier, missing data, text fitting and actual touch interactions. JS computation smoke tests covered 34,440 combinations of compatible sensor/style, dimensions, theme and sample values, checking for finite markup; these are not screenshot/visual regression or real-device tests. Browser/device validation is still required.
