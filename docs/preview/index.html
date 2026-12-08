@@ -998,7 +998,7 @@ function syncOBD(){
  $('wifiFields').hidden=c.transport!=='wifi'||real&&!phone;
  if($('obdPairFields')){$('obdPairFields').hidden=!real||c.transport!=='bluetooth';$('obdAdapter').closest('.field').hidden=real}
  if($('obdTransport').closest('.field'))$('obdTransport').closest('.field').hidden=real&&projectionMode;
- if(phone&&real&&c.transport==='bluetooth')refreshPairedObd();
+ if(phone&&real&&c.transport==='bluetooth')refreshPairedObd();if(phone&&$('obdNotificationPermission'))$('obdNotificationPermission').hidden=window.AutoTelemetryAndroid.obdNotificationAllowed();
  for(const o of $('obdTransport').options){o.disabled=real&&['ble','usb'].includes(o.value);o.textContent=o.value==='ble'?'Bluetooth Low Energy'+(real?' · em desenvolvimento':''):o.value==='usb'?'USB'+(real?' · em desenvolvimento':''):o.textContent}
  if(real&&phone&&['ble','usb'].includes(c.transport))$('obdPairNote').textContent='Este transporte ainda não está disponível.';
  if(!real)$('obdMessage').textContent='Modo de demonstração. Nenhum adaptador real ligado.';
@@ -1026,7 +1026,7 @@ function initObdUi(){
  real.id='obdRealMode';demo.id='obdDemoMode';modes.append(real,demo);panel.insertBefore(modes,panel.children[1]);
  const fields=el('div','panel');fields.id='obdRealFields';const pair=el('div','field');pair.id='obdPairFields';const s=el('select');s.id='obdPaired';s.setAttribute('aria-label','Adaptador Bluetooth Classic');s.onchange=()=>{cfg.obd.adapter=s.value;save()};
  const permission=btn('Autorizar Bluetooth',()=>window.AutoTelemetryAndroid.obdPermission());permission.id='obdPermission';const note=el('p','sub');note.id='obdPairNote';pair.append(el('label','','Adaptador emparelhado'),s,permission,btn('Atualizar dispositivos',refreshPairedObd),note);
- const supported=el('p','sub');supported.id='obdSupported';fields.append(pair,el('h3','','Sensores OBD anunciados / calculáveis'),supported,el('p','sub','Bluetooth Classic SPP e Wi-Fi TCP (IP local). BLE e USB ainda não implementados. Liga apenas ao adaptador correto. A leitura é experimental e só usa Mode 01.'));
+ const supported=el('p','sub');supported.id='obdSupported';const notify=btn('Permitir notificação da sessão OBD',()=>window.AutoTelemetryAndroid.obdNotificationPermission());notify.id='obdNotificationPermission';fields.append(pair,notify,el('h3','','Sensores OBD anunciados / calculáveis'),supported,el('p','sub','Bluetooth Classic SPP e Wi-Fi TCP (IP local). BLE e USB ainda não implementados. Liga apenas ao adaptador correto. A leitura é experimental e só usa Mode 01.'));
  panel.insertBefore(fields,$('obdConnect').parentElement);
  const pending=el('p','sub');pending.id='obdPending';panel.append(pending,btn('Exportar viagens OBD pendentes',()=>{try{exportJsonFile('auto-telemetry-trips.json',{source:'obd',pending:JSON.parse(window.AutoTelemetryAndroid.obdTrips())})}catch(e){studioAlert('Não foi possível ler os registos pendentes.')}}));
 }
