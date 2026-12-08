@@ -1,6 +1,6 @@
 # Auto Telemetry — Dashboard layout contract v3
 
-Status: Web Studio v0.15.4 prototype. Android implementation is not yet ported.
+Status: Web Studio v0.15.4.1 prototype. Android implementation is not yet ported.
 This is the contract to carry into the AA Torque fork, not a requirement to embed the web UI in Android.
 
 ## Coordinate model
@@ -153,3 +153,7 @@ Fuel unit preference is per vehicle (L/100 km default, km/L, US mpg, UK mpg). IC
 - Statistics period selection supports day, week, month, year, all history and custom inclusive local calendar dates. Calendar arrows navigate historical periods; year selector supports years present in the save. Filters operate on whole trips by local start time, using an exclusive next-day end boundary. All totals, history and trend charts use the same filter. Save switching resets the period selection; saved data and dashboard layouts remain unchanged.
 - Overview combines a distance hero, key metrics, selectable trend chart, companion efficiency and average-speed charts, longest/average trip insights and collapsible full metrics. Chart bins adapt to period length (daily, weekly, monthly, annual); consumption is weighted by observed distance and calculated from canonical energy/fuel totals before unit conversion. Missing averages are gaps, not zeros. Trend selection supports chart taps and a range control for reading individual dated bins. Trip Dashboard combines key metrics with speed, RPM, applicable fuel/battery telemetry and all metrics; Graphs provides additional channels where available. Trip graph x coordinates reflect elapsed sample time. No synthetic interpolated measurements are added to stored trips. Live trip analytics update at a reduced cadence.
 - Tested computationally: 2026 and 2025 selection, December custom date interval, invalid dates and year rollover, bin counts and distance sums, weighted consumption, JS syntax and twelve chart generation cases including negative, zero and missing values. Actual browser rendering, touch interaction and GitHub Pages deployment not verified. Native Android remains unchanged.
+
+
+### v0.15.4.1 — Calendar selectors
+Statistics month selection uses Portuguese month abbreviations Jan–Dez and a separate year selector. Week selection uses ISO week-year and week number, Monday–Sunday, including week 53 where applicable; actual dates remain visible. Chart monthly labels use month abbreviations and weekly bins align with calendar Mondays, retaining partial boundary weeks. Tests checked 2,661 ISO weeks in 2000–2050, year transitions, partial weeks, month labels and JS syntax. Mobile/browser UI and deployment remain unverified.
