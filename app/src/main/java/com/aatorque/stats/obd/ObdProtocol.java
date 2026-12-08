@@ -22,6 +22,8 @@ public final class ObdProtocol {
         List<Pid> p=new ArrayList<>();
         p.add(new Pid(0x0D,1,"speed")); p.add(new Pid(0x0C,2,"rpm"));
         p.add(new Pid(0x04,1,"load")); p.add(new Pid(0x05,1,"coolant"));
+        p.add(new Pid(0x06,1,"shortFuelTrim")); p.add(new Pid(0x07,1,"longFuelTrim"));
+        p.add(new Pid(0x0E,1,"sparkAdvance"));
         p.add(new Pid(0x0B,1,"map")); p.add(new Pid(0x0F,1,"intake"));
         p.add(new Pid(0x10,2,"maf")); p.add(new Pid(0x11,1,"throttle"));
         p.add(new Pid(0x23,2,"fuelPressure")); p.add(new Pid(0x2F,1,"fuelLevel"));
@@ -66,6 +68,8 @@ public final class ObdProtocol {
         switch(pid.id){
             case 0x04: case 0x11: case 0x2F: case 0x49: return n*100.0/255;
             case 0x05: case 0x0F: case 0x46: case 0x5C: return n-40.0;
+            case 0x06: case 0x07: return (n-128)*100.0/128;
+            case 0x0E: return n/2.0-64;
             case 0x0C: return word/4.0;
             case 0x0D: case 0x0B: case 0x33: return (double)n;
             case 0x10: return word/100.0;
@@ -79,21 +83,26 @@ public final class ObdProtocol {
     }
     public static Map<String,Double> derived(Map<String,Double> raw) {
         Map<String,Double> out=new LinkedHashMap<>();
-        for(Pid p:PIDS)if(!p.key.equals("baro")&&!p.key.equals("torquePercent")&&!p.key.equals("torqueReference")&&raw.containsKey(p.key))out.put(p.key,raw.get(p.key));
+        for(Pid p:PIDS)if(!p.key.equals("torquePercent")&&!p.key.equals("torqueReference")&&raw.containsKey(p.key))out.put(p.key,raw.get(p.key));
         Double map=raw.get("map"),baro=raw.get("baro"),pct=raw.get("torquePercent"),ref=raw.get("torqueReference"),rpm=raw.get("rpm"),speed=raw.get("speed"),fuel=raw.get("fuelRate");
         if(map!=null&&baro!=null)out.put("boost",(map-baro)/100.0);
         if(pct!=null&&ref!=null){
             double torque=pct*ref/100.0;out.put("torque",torque);
-            if(rpm!=null)out.put("power",torque*rpm*Math.PI/30000.0);
+            if(rpm!=null){
+                double kw=torque*rpm*Math.PI/30000.0;
+                out.put("power",kw);
+                out.put("engineHp",kw*1000.0/745.699871582);
+                out.put("engineCv",kw*1000.0/735.49875);
+            }
         }
         if(speed!=null&&speed>3&&fuel!=null)out.put("fuelNow",fuel*100.0/speed);
         return out;
     }
     public static Set<String> sensorKeys(Set<Integer> supported) {
         Set<String> keys=new LinkedHashSet<>();
-        for(Pid p:PIDS)if(supported.contains(p.id)&&!p.key.equals("baro")&&!p.key.equals("torquePercent")&&!p.key.equals("torqueReference"))keys.add(p.key);
+        for(Pid p:PIDS)if(supported.contains(p.id)&&!p.key.equals("torquePercent")&&!p.key.equals("torqueReference"))keys.add(p.key);
         if(supported.contains(0x0B)&&supported.contains(0x33))keys.add("boost");
-        if(supported.contains(0x62)&&supported.contains(0x63)){keys.add("torque");if(supported.contains(0x0C))keys.add("power");}
+        if(supported.contains(0x62)&&supported.contains(0x63)){keys.add("torque");if(supported.contains(0x0C)){keys.add("power");keys.add("engineHp");keys.add("engineCv");}}
         if(supported.contains(0x0D)&&supported.contains(0x5E))keys.add("fuelNow");
         if(supported.contains(0x0D))keys.add("distance");
         if(supported.contains(0x0D)&&supported.contains(0x5E))keys.add("fuelUsed");
