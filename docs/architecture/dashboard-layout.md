@@ -39,7 +39,7 @@ Limits: 2–12 columns, 2–16 rows, 60 blocks per page, 30 pages. Grid dimensio
 
 - Enter edit mode via navigation or long press while stationary. Editing displays a grid and a dedicated toolbar.
 - Drag a block to any unoccupied position. Show valid/invalid target footprint and commit only valid rectangles. Drag bottom-right handle to resize, or select dimensions from a visual cell matrix.
-- A docked inspector occupies its own region beside the dashboard (below in portrait); it must not cover the canvas.
+- The inspector is now a movable, minimizable overlay (v0.10); it must never change canvas geometry.
 - Add a block by selecting a sensor and display type, then tapping a free cell. Resize as desired. Remove, undo, or finish without losing persisted layout.
 - Navigation remains accessible. Screen format controls are development-preview controls, not necessarily controls to expose in the production car UI.
 - Preserve the My Car and Settings routes, theme colors and user preferences.
@@ -57,3 +57,9 @@ The schema remains v3 with additive block properties. Persist the stable `type` 
 Supported renderer IDs: number, gauge, needle, ring, bar, vertical, segments, chart, tachometer, pedal, tank, thermometer, gear, status, boost, balance. The gallery filters and recommends styles by sensor; gear and binary brake-switch values use dedicated or numeric styles. Incompatible types fall back to a suitable style. Renderer selection and label options are shared across display formats, while block coordinates remain independent.
 
 Use actual telemetry as the renderer input, with explicit missing-data handling. A live preview uses the same rendering function as the dashboard. The native implementation should reproduce the visual semantics and adaptive sizing rather than copying HTML/CSS. Verify each renderer at small and large block spans, across all three aspect ratios, both themes, and unavailable sensor states. The simulation does not establish real vehicle sensor availability.
+
+## v0.10 — Fixed canvas and composited controls
+
+This supersedes the earlier docked inspector geometry. The dashboard content area depends only on the chosen format and permanent header, not edit state, navigation visibility, inspector position, or toolbar visibility. Navigation and edit HUD are translucent overlays. The inspector floats on either side in landscape or at top/bottom in portrait, can be minimized without losing block selection, and can be reopened. Preview temporarily hides editing outlines, inspector, HUD and navigation without changing cell positions or dimensions. The dashed navigation guide is visual only, not a reserved layout region. Overlays can obscure underlying blocks; switch inspector position or use Preview to inspect the untouched canvas. Keep warning status visible in the header.
+
+For native Android, preserve this separation between content measurement and overlay state, subject to host safe insets and stationary editing constraints. Regression acceptance: for each screen format, identical block bounds before/after entering edit mode, opening or moving the inspector, and toggling clean preview. Actual browser/device geometry tests remain pending.
