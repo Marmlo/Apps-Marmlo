@@ -102,3 +102,13 @@ Dashboard page navigation belongs inside the dashboard content region, not globa
 ## Primary vehicle reference — confirmed 2026-12-08
 
 User-confirmed target: Nissan Qashqai J12, 2024 post-facelift, 1.3 DIG-T petrol, 140 CV, manual transmission. The supplied vehicle photo shows a panoramic infotainment display with Android Auto in split-screen mode. Actual host app viewport size, resolution, available OBD-II PIDs, adapter compatibility, ECU-specific signals and Android Auto integration must be measured or tested on this vehicle; do not infer them from the photograph. Prioritize this vehicle for first hardware validation, while keeping the app generic and preserving user-entered vehicle profiles. First validation should cover standard engine/vehicle telemetry, then manufacturer-specific and derived readings, with unavailable data explicitly marked rather than invented. Editing remains stationary-only.
+
+
+## v0.15 — My Car 2.0 and Retro
+
+- Preserve existing dashboard/layout configuration via migration. Garage supports up to 8 vehicles with separate layouts, format, active page and history. Theme preferences are shared across vehicles.
+- My Car stays in primary navigation. Overview, Statistics, Trip History and Garage views; today/week/month/year/all-time filters use local calendar boundaries and group whole trips by start date. Fuel economy is total fuel / total distance.
+- This preview records only simulated data after starting a demo trip or connecting the simulated adapter. Pausing, disconnecting or switching vehicles finishes capture. Checkpoints every 15 seconds and on page hide reduce loss. Retention: 120 trips per vehicle and latest 120 five-second chart samples per trip. JSON backup includes history; trips can be exported separately. No GPS or backend.
+- Retro: Classic (cream/chrome), Analog (dark/amber), Retro Digital (green segmented numerals). Presets initialize independent settings for bezel, dial face, backlight, needle color, typography, glass depth and texture.
+- Android: replace localStorage with durable database, real telemetry and session lifecycle; implement sensor availability, cross-midnight aggregation and configurable retention. Verify Android Auto and OBD-II compatibility separately. Additional powertrain simulations and sensor discovery remain pending.
+- Verification: JavaScript syntax, migration and 27,675 Retro instrument generation combinations checked computationally. Browser rendering, touch interaction, recording/storage end-to-end and real OBD remain unverified.
