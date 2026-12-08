@@ -206,7 +206,13 @@ class ObdService : Service() {
             }
             val candidates=ObdProtocol.PIDS.filter { it.id in supported }
             if(candidates.isEmpty())throw IOException("Nenhum dos PIDs disponíveis está implementado")
-            val fast=candidates.filter { it.key in setOf("speed","rpm","fuelRate") }
+            val priority=mutableSetOf("speed","rpm","fuelRate")
+            // Keep the torque pair close to the RPM sample so derived kW/HP/CV
+            // do not routinely expire while rotating slower PIDs.
+            if(supported.contains(0x0C)&&supported.contains(0x62)&&supported.contains(0x63)){
+                priority.add("torquePercent");priority.add("torqueReference")
+            }
+            val fast=candidates.filter { it.key in priority }
             val rest=candidates.filterNot { it in fast }
             val advertised=ObdProtocol.sensorKeys(supported)
             val readings=linkedMapOf<String,Reading>()
