@@ -34,7 +34,7 @@ object StudioEditQueue {
         .getOrElse { JSONObject().put("error","Fila de sincronização indisponível").toString() }
     @Synchronized fun status(c: Context): String = runCatching {
         val s=read(c)
-        JSONObject().put("count",s.getJSONArray("pending").length()).put("receipt",s.opt("receipt")?:JSONObject.NULL).toString()
+        JSONObject().put("count",s.getJSONArray("pending").length()).put("receipt",s.opt("receipt")?:JSONObject.NULL).put("conflict",s.optString("conflict")).toString()
     }.getOrElse { JSONObject().put("error","Fila de sincronização indisponível").toString() }
 
     @Synchronized fun enqueue(c: Context,json: String): String = runCatching {
