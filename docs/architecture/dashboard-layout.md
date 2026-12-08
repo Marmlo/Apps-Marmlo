@@ -49,3 +49,11 @@ Limits: 2–12 columns, 2–16 rows, 60 blocks per page, 30 pages. Grid dimensio
 Implement the equivalent model and validation rules in the native AA Torque code, using the existing telemetry pipeline for sensor values. Choose an appropriate format based on the actual available content area, not the physical device resolution alone; adapt font sizes and widget renderer to measured cell bounds. Preserve logical positions on rotation and window changes. Implement persistent storage and versioned JSON import/export. Keep configuration editing stationary-only, subject to Android Auto host restrictions. Verify with a real head unit and the actual Nissan ECU; browser demo values do not demonstrate OBD compatibility.
 
 Web prototype model tests: both templates in all three formats, overlap/bounds rejection, free-cell placement, custom grid resize, stable IDs and JSON roundtrip, v2 migration, and creation of a block in all layouts. Touch gestures, browser rendering and native Android compatibility still require validation.
+
+## v0.9 — Instrument presentation contract
+
+The schema remains v3 with additive block properties. Persist the stable `type` identifier and optional `display` object: `{ "showLabel": true, "showUnit": true, "label": "" }`. Missing options default to visible label/unit and sensor name. A custom label is limited to 40 characters. Legacy gauge, number, bar and chart identifiers are retained.
+
+Supported renderer IDs: number, gauge, needle, ring, bar, vertical, segments, chart, tachometer, pedal, tank, thermometer, gear, status, boost, balance. The gallery filters and recommends styles by sensor; gear and binary brake-switch values use dedicated or numeric styles. Incompatible types fall back to a suitable style. Renderer selection and label options are shared across display formats, while block coordinates remain independent.
+
+Use actual telemetry as the renderer input, with explicit missing-data handling. A live preview uses the same rendering function as the dashboard. The native implementation should reproduce the visual semantics and adaptive sizing rather than copying HTML/CSS. Verify each renderer at small and large block spans, across all three aspect ratios, both themes, and unavailable sensor states. The simulation does not establish real vehicle sensor availability.
