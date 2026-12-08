@@ -3,11 +3,11 @@
     <string name="activity_credits_title">Créditos</string>
 
     <!-- Fuzzy -->
-    <string name="activity_main_title">AA Torque</string>
-    <string name="activity_settings_title">Definições</string>
+    <string name="activity_main_title">Revline</string>
+    <string name="activity_settings_title">Revline · Legacy settings</string>
     <string name="activity_stopwatch_title">Cronómetro</string>
-    <string name="app_car_service_name">AA Torque</string>
-    <string name="app_name">AA Torque</string>
+    <string name="app_car_service_name">Revline</string>
+    <string name="app_name">Revline</string>
     <string name="credits_author">Baseado na aplicação desenvolvida por:</string>
     <string name="credits_basedon">Baseado na SDK e na demo da aplicação por:</string>
     <string name="credits_drivesafely">Conduza em segurança.</string>
