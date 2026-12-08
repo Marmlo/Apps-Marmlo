@@ -9,6 +9,12 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.ConsoleMessage
+import android.webkit.JsResult
+import android.webkit.JsPromptResult
+import android.webkit.WebChromeClient
+import android.webkit.ValueCallback
+import android.net.Uri
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -50,6 +56,41 @@ class StudioCarFragment : CarFragment() {
 
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                     showFailure(root, view, "WebView renderer stopped")
+                    return true
+                }
+            }
+            // The projected context is not a normal Android Activity. Native popup
+            // windows/IME-dependent prompts can fail here; Studio uses in-page controls.
+            view.webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                    if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR ||
+                        message.messageLevel() == ConsoleMessage.MessageLevel.WARNING) {
+                        Timber.w("Studio JS (%s:%d): %s", message.sourceId().substringAfterLast('/'),
+                            message.lineNumber(), message.message().take(500))
+                    }
+                    return true
+                }
+
+                override fun onJsAlert(view: WebView, url: String, message: String, result: JsResult): Boolean {
+                    Timber.w("Studio blocked native JS alert")
+                    result.confirm()
+                    return true
+                }
+
+                override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult): Boolean {
+                    Timber.w("Studio blocked native JS confirm")
+                    result.cancel()
+                    return true
+                }
+
+                override fun onJsPrompt(view: WebView, url: String, message: String, defaultValue: String?, result: JsPromptResult): Boolean {
+                    Timber.w("Studio blocked native JS prompt")
+                    result.cancel()
+                    return true
+                }
+
+                override fun onShowFileChooser(webView: WebView, filePathCallback: ValueCallback<Array<Uri>>, fileChooserParams: FileChooserParams): Boolean {
+                    filePathCallback.onReceiveValue(null)
                     return true
                 }
             }
