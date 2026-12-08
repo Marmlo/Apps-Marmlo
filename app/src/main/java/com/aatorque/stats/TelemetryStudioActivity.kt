@@ -283,6 +283,8 @@ class TelemetryStudioActivity : AppCompatActivity() {
         fileCallback = null
         if (::studio.isInitialized) {
             studio.removeJavascriptInterface("AutoTelemetryAndroid")
+            // Detach only the phone WebView before destroying it; the car owns its own view.
+            (studio.parent as? android.view.ViewGroup)?.removeView(studio)
             studio.destroy()
         }
         super.onDestroy()
