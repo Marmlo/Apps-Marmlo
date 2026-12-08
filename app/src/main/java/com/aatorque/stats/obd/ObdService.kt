@@ -261,7 +261,7 @@ class ObdService : Service() {
                     }
                     if(!alive())break
                     val frame=ObdRuntime.status("connected",identity,if(values.isEmpty())"Ligado · à espera de dados" else "Ligado · leituras OBD-II")
-                        .put("values",JSONObject(values)).put("supported",JSONArray((advertised+if(supported.contains(0x0D))setOf("acceleration")else emptySet()).toList()))
+                        .put("values",JSONObject().apply { for ((key, value) in values) put(key, value) }).put("supported",JSONArray((advertised+if(supported.contains(0x0D))setOf("acceleration")else emptySet()).toList()))
                         .put("pids",pidList).put("sequence",++frameCount).put("timestamp",System.currentTimeMillis())
                         .put("recording",trip!=null)
                     ObdRuntime.publish(token,frame)
