@@ -305,7 +305,7 @@ body.projection .car-stage #dashboardSurface{grid-template-rows:minmax(0,1fr) va
 body.projection .car-stage .dashboard-footer{height:var(--projection-hit,56px);min-height:0}
 body.projection .car-stage #pageControls{height:var(--projection-hit,56px);grid-template-columns:var(--projection-hit,56px) minmax(0,1fr) var(--projection-hit,56px)}
 body.projection .car-stage #pageControls>#prev,body.projection .car-stage #pageControls>#next{width:var(--projection-hit,56px);height:var(--projection-hit,56px);min-height:var(--projection-hit,56px)}
-body.projection .car-stage #liveToggle{opacity:1;pointer-events:none;max-width:220px}
+body.projection .car-stage #liveToggle{opacity:1;pointer-events:none;width:auto;min-width:0;max-width:220px;padding:0 12px;flex-shrink:0}
 body.projection .car-stage #liveLabel{white-space:nowrap}
 body.projection .car-stage #pageControls .dots{pointer-events:none}
 body.projection .dashboard-meta{font-size:12px}
@@ -451,7 +451,8 @@ function publishProjection(slots,id){
  const {name,make,model,powertrain,fuelUnit,energyUnit}=data.car;
  const json=JSON.stringify({version:1,identity:id+':'+data.vehicleId,config:{version:3,format:data.format,pages:data.pages,active:data.active,ui:data.ui,car:{name,make,model,powertrain,fuelUnit,energyUnit}}});
  if(json===lastProjectionPublished)return;
- try{if(window.AutoTelemetryAndroid.publishProjection(json)){lastProjectionPublished=json;$('saved').title='Dashboard Android Auto sincronizado'}else $('saved').title='Falha ao sincronizar Android Auto'}catch(e){$('saved').title='Falha ao sincronizar Android Auto'}
+ const report=ok=>{const message=ok?'Dashboard Android Auto sincronizado':'Falha ao sincronizar Android Auto';$('saved').title=message;const state=$('projectionSyncStatus');if(state)state.textContent=message};
+ try{if(window.AutoTelemetryAndroid.publishProjection(json)){lastProjectionPublished=json;report(true)}else report(false)}catch(e){report(false)}
 }
 function writeSaveStore(slots,id){
  if(projectionMode)return true;
@@ -871,9 +872,9 @@ $('carDemo').onclick=()=>{if(!confirm('Carregar perfil Qashqai J12 de exemplo ne
 if(window.AutoTelemetryAndroid){
  const version=document.querySelector('header .sub');if(version)version.textContent='Android · v0.16.1';
  const note=document.querySelector('main > .note');if(note)note.textContent='Versão Android experimental para testes estacionários. Os sensores são simulados; ainda não existe ligação OBD real. Não utilizar os valores para condução ou diagnóstico.';
- const p=el('div','panel'),status=el('p','sub');
+ const p=el('div','panel'),status=el('p','sub'),syncStatus=el('p','sub','À espera de sincronização');syncStatus.id='projectionSyncStatus';
  const choice=selectField('Painel Android Auto',[['studio','Auto Telemetry (experimental)'],['legacy','AA Torque original']],window.AutoTelemetryAndroid.legacyProjection()?'legacy':'studio',v=>{const ok=window.AutoTelemetryAndroid.setLegacyProjection(v==='legacy');status.textContent=ok?'Guardado. Desliga e volta a ligar a sessão Android Auto.':'Não foi possível guardar a preferência.'});
- p.append(el('h3','','Android Auto'),el('p','sub','O painel do carro recebe os layouts, sensores e temas da save ativa. A simulação é independente e não grava viagens no carro.'),choice,status,btn('Abrir definições AA Torque originais',()=>window.AutoTelemetryAndroid.openLegacy()));$('settings').append(p)
+ p.append(el('h3','','Android Auto'),el('p','sub','O painel do carro recebe os layouts, sensores e temas da save ativa. A simulação é independente e não grava viagens no carro.'),syncStatus,choice,status,btn('Abrir definições AA Torque originais',()=>window.AutoTelemetryAndroid.openLegacy()));$('settings').append(p)
 }
 function updateProjection(){
  if(!projectionMode)return;
@@ -896,6 +897,6 @@ initMobileEditor();$('demoIgnition').onclick=toggleDemoEngine;syncEngineUI();
 if(projectionMode){
  $('liveToggle').disabled=true;$('liveToggle').onclick=null;$('liveToggle').setAttribute('aria-label','Simulated data, no OBD connection');
  cfg.format=projectionFormat();vals=powertrainStep(sensorTestStep(vals,0,.2),vals,0,.2,cfg.car.powertrain,true);sample();appearance();show('dash');updateProjection();startSimulation();
- window.addEventListener('resize',resizeProjection);setInterval(()=>{if(!document.hidden){updateProjection();if(cfg.format!==projectionFormat())resizeProjection()}},1000);
+ window.autoTelemetryProjectionReady=true;window.addEventListener('resize',resizeProjection);setInterval(()=>{if(!document.hidden){updateProjection();if(cfg.format!==projectionFormat())resizeProjection()}},1000);
 }else{sample();appearance();drawProfile();readings();save();syncOBD();show('dash');startSimulation()}
 </script></body></html>
