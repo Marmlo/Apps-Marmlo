@@ -32,17 +32,23 @@
         android:hardwareAccelerated="true">
 
         <activity
+            android:name="com.aatorque.stats.TelemetryStudioActivity"
+            android:exported="true"
+            android:label="Auto Telemetry"
+            android:theme="@style/Theme.Material3.DayNight.NoActionBar"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name="com.aatorque.prefs.SettingsActivity"
             android:exported="true"
             android:label="@string/activity_settings_title"
             android:icon="@mipmap/ic_launcher"
-            android:launchMode="singleTop">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:launchMode="singleTop" />
 
         <service
             android:name="com.aatorque.stats.CarService"
