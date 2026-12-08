@@ -100,17 +100,17 @@ class StudioCarFragment : CarFragment() {
             root.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             view.loadUrl(StudioWeb.CAR_URL)
         } catch (e: Exception) {
-            Timber.e(e, "Auto Telemetry projection initialization failed")
+            Timber.e(e, "Revline projection initialization failed")
             showFailure(root, web, e.javaClass.simpleName)
         } catch (e: LinkageError) {
-            Timber.e(e, "Auto Telemetry projection unavailable")
+            Timber.e(e, "Revline projection unavailable")
             showFailure(root, web, e.javaClass.simpleName)
         }
         return root
     }
 
     private fun showFailure(root: FrameLayout, failed: WebView?, reason: String) {
-        Timber.e("Auto Telemetry projection failure: %s", reason)
+        Timber.e("Revline projection failure: %s", reason)
         if (failed != null) {
             root.removeView(failed)
             if (web === failed) web = null
@@ -119,7 +119,7 @@ class StudioCarFragment : CarFragment() {
         }
         root.removeAllViews()
         val label = TextView(root.context).apply {
-            text = "Auto Telemetry · Demo\n\nProjection unavailable.\n\nOn the phone, open Settings → Android Auto and select AA Torque original. Reconnect Android Auto."
+            text = "Revline · Demo\n\nProjection unavailable.\n\nOn the phone, open Settings → Android Auto and select AA Torque original. Reconnect Android Auto."
             textSize = 18f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
