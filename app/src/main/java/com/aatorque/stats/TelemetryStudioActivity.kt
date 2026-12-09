@@ -62,7 +62,29 @@ class TelemetryStudioActivity : AppCompatActivity() {
         }.getOrElse { JSONObject().put("permission",true).put("devices",JSONArray()).put("error","Bluetooth indisponível").toString() }
     }
 
-    private fun startObdSession(transport: String, address: String, port: Int, identity: String, powertrain: String) {
+    @SuppressLint("MissingPermission")
+    private fun autoObdReady(transport: String, address: String, port: Int): Boolean {
+        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) || isFinishing || isDestroyed) return false
+        return runCatching {
+            when (transport) {
+                "bluetooth" -> {
+                    if (!bluetoothAllowed() || !android.bluetooth.BluetoothAdapter.checkBluetoothAddress(address.uppercase())) false
+                    else getSystemService(BluetoothManager::class.java)?.adapter?.let { adapter ->
+                        adapter.isEnabled && adapter.bondedDevices.any { it.address.equals(address, true) }
+                    } == true
+                }
+                "wifi" -> {
+                    val cm = getSystemService(android.net.ConnectivityManager::class.java)
+                    ObdService.localIpv4(address) && port in 1..65535 && cm != null &&
+                        cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true }
+                }
+                else -> false
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun startObdSession(transport: String, address: String, port: Int, identity: String, powertrain: String, automatic: Boolean = false) {
+        if (automatic && !autoObdReady(transport, address, port)) return
         if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
             Toast.makeText(this,"Abre o Revline no smartphone para ligar",Toast.LENGTH_SHORT).show()
             return
@@ -77,7 +99,7 @@ class TelemetryStudioActivity : AppCompatActivity() {
         if (transport == "wifi" && (!ObdService.localIpv4(address) || port !in 1..65535)) { Toast.makeText(this,"IP local ou porta inválidos",Toast.LENGTH_SHORT).show();return }
         if (transport == "bluetooth" && !android.bluetooth.BluetoothAdapter.checkBluetoothAddress(address.uppercase())) return
         val token=ObdRuntime.begin(this,identity) ?: run {
-            Toast.makeText(this,"A sessão anterior ainda está a terminar. Tenta novamente.",Toast.LENGTH_SHORT).show()
+            if (!automatic) Toast.makeText(this,"A sessão anterior ainda está a terminar. Tenta novamente.",Toast.LENGTH_SHORT).show()
             return
         }
         val intent=Intent(this,ObdService::class.java).setAction(ObdService.ACTION_START)
@@ -193,6 +215,11 @@ class TelemetryStudioActivity : AppCompatActivity() {
         @JavascriptInterface
         fun obdStart(transport: String,address: String,port: Int,identity: String,powertrain: String) {
             runOnUiThread { if (!isDestroyed) startObdSession(transport,address,port,identity,powertrain) }
+        }
+
+        @JavascriptInterface
+        fun obdAutoStart(transport: String,address: String,port: Int,identity: String,powertrain: String) {
+            runOnUiThread { if (!isDestroyed) startObdSession(transport,address,port,identity,powertrain,true) }
         }
 
         @JavascriptInterface
