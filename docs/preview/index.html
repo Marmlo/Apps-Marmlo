@@ -843,7 +843,7 @@ const observedInstruments=new Set();
 const instrumentObserver=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{for(const entry of entries)paintInstrument(entry.target)}):null;
 function instrumentRenderKey(b,w,h,value,samples,ui){
  const type=displayFor(b.sensor,b.type),graph=['chart','area','step','trend','strip','batteryGraph'].includes(type);
- return JSON.stringify([w,h,value,ui.theme,ui.themeId,ui.themeOptions?.[ui.theme],ui.energyUnit,ui.fuelUnit,graph?samples:null])
+ return JSON.stringify([b.sensor,type,b.display,w,h,value,ui.theme,ui.themeId,ui.themeOptions?.[ui.theme],ui.energyUnit,ui.fuelUnit,graph?samples:null])
 }
 function paintInstrument(e){
  if(!e.isConnected)return;
