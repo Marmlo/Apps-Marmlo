@@ -1173,7 +1173,7 @@ function parkingUiAllowed(enabled,host){return enabled===true&&host?.parked===tr
 function refreshParkingUi(){
  if(!projectionMode)return;
  let parked=false,host={};try{const bridge=window.AutoTelemetryProjection;host=JSON.parse(bridge.parkingStatus());parked=parkingUiAllowed(bridge.fullUiEnabled(),host)}catch(e){}
- const s=$('projectionParkingLabel');if(s)s.textContent=parked?'PARKED · Studio':!host.available?'PARKING UNKNOWN':!host.unrestricted?'DRIVING / LOCKED':!host.brake?'PARKING BRAKE · LOCKED':'STUDIO LOCKED';
+ const s=$('projectionParkingLabel');if(s)s.textContent=parked?'PARKED · Studio':!host.available||!host.drivingKnown?'HOST STATUS UNKNOWN':!host.unrestricted?'DRIVING / LOCKED':!host.brakeKnown?'BRAKE UNKNOWN':!host.brake?'PARKING BRAKE · LOCKED':'STUDIO LOCKED';
  for(const b of $('carNav').querySelectorAll('button')){b.disabled=!parked&&b.dataset.route!=='dash';b.title=b.disabled?'Disponível quando estacionado e confirmado pelo Android Auto':''}
  if(parked===projectionFull)return;
  if(!parked){
