@@ -70,6 +70,7 @@ object ObdTripJournal {
         catch (_: Exception) { f.failWrite(out); false }
     }
     @Synchronized fun checkpoint(c: Context, envelope: JSONObject): Boolean = write(active(c),envelope)
+    @Synchronized fun current(c: Context): String = read(active(c))?.toString() ?: "{}"
     @Synchronized fun recover(c: Context): Boolean {
         val source=active(c)
         val item = read(source) ?: return !source.baseFile.exists() && !File(source.baseFile.path+".bak").exists()
