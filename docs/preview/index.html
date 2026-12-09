@@ -1430,6 +1430,16 @@ $('carDemo').onclick=async()=>{if(!projectionPhoneOnly()||!obdContextAllowed()||
 if(window.AutoTelemetryAndroid){
  const version=document.querySelector('header .sub');if(version)version.textContent='Android · v0.19.0';
  const note=document.querySelector('main > .note');if(note)note.textContent='Versão Android experimental. Modo real lê apenas PIDs OBD-II suportados; dados indisponíveis aparecem como —. Não utilizar como instrumento de segurança ou diagnóstico. Studio completo apenas com estacionamento confirmado.';
+ const native=window.AutoTelemetryAndroid;
+ if(typeof native.checkUpdates==='function'){
+  const tools=el('div','panel'),state=el('p','sub','Canal de desenvolvimento · GitHub'),actions=el('div','buttons');
+  const check=btn('Procurar atualizações',()=>{native.checkUpdates();state.textContent='A procurar…'},'primary');
+  const open=btn('Abrir GitHub Releases',()=>native.openUpdateRelease());
+  const diagnostics=btn('Exportar diagnóstico JSON',()=>{try{exportJsonFile('revline-diagnostics.json',JSON.parse(native.diagnosticSummary()))}catch(e){studioAlert('Diagnóstico indisponível.')}});
+  actions.append(check,open,diagnostics);
+  tools.append(el('h3','','Updates & diagnostics'),el('p','sub','Atualizações do canal staging. Instala o APK com o KingInstaller, sem desinstalar. O diagnóstico não inclui VIN, endereços do adaptador ou viagens.'),state,actions);$('settingsSync').append(tools);
+  setInterval(()=>{if(view!=='settings'||document.hidden)return;try{const s=JSON.parse(native.updateStatus());check.disabled=s.state==='checking';state.textContent=({checking:'A procurar atualizações…',current:'Já tens a versão atual.',unavailable:'Sem versões comparáveis. Consulta o GitHub.',error:'Não foi possível contactar o GitHub.',available:'Nova versão disponível: '+s.name})[s.state]||'Canal de desenvolvimento · GitHub';open.textContent=s.state==='available'?'Abrir nova versão':'Abrir GitHub Releases'}catch(e){}},800);
+ }
  const p=el('div','panel'),status=el('p','sub'),syncStatus=el('p','sub','À espera de sincronização');syncStatus.id='projectionSyncStatus';
  const choice=selectField('Painel Android Auto',[['studio','Revline (experimental)'],['legacy','AA Torque original']],window.AutoTelemetryAndroid.legacyProjection()?'legacy':'studio',v=>{const ok=window.AutoTelemetryAndroid.setLegacyProjection(v==='legacy');status.textContent=ok?'Guardado. Desliga e volta a ligar a sessão Android Auto.':'Não foi possível guardar a preferência.'});
  const full=selectField('Interface do carro',[['dash','Dashboards · modo normal'],['full','Studio completo · estacionamento automático']],window.AutoTelemetryAndroid.fullUiEnabled()?'full':'dash',async v=>{
