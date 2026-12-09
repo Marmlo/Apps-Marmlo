@@ -28,7 +28,7 @@ public final class ObdProtocol {
         p.add(new Pid(0x10,2,"maf")); p.add(new Pid(0x11,1,"throttle"));
         p.add(new Pid(0x23,2,"fuelPressure")); p.add(new Pid(0x2F,1,"fuelLevel"));
         p.add(new Pid(0x33,1,"baro")); p.add(new Pid(0x42,2,"voltage"));
-        p.add(new Pid(0x46,1,"ambient")); p.add(new Pid(0x49,1,"accelerator"));
+        p.add(new Pid(0x46,1,"ambient")); p.add(new Pid(0x49,1,"acceleratorD")); p.add(new Pid(0x4A,1,"acceleratorE")); p.add(new Pid(0x4B,1,"acceleratorF")); p.add(new Pid(0x5A,1,"acceleratorRelative"));
         p.add(new Pid(0x5C,1,"oil")); p.add(new Pid(0x5E,2,"fuelRate"));
         p.add(new Pid(0x62,1,"torquePercent")); p.add(new Pid(0x63,2,"torqueReference"));
         PIDS=Collections.unmodifiableList(p);
@@ -66,7 +66,7 @@ public final class ObdProtocol {
         for(int[] other:data)if(!java.util.Arrays.equals(a,other))return null;
         int n=a[0],word=a.length>1?n*256+a[1]:n;
         switch(pid.id){
-            case 0x04: case 0x11: case 0x2F: case 0x49: return n*100.0/255;
+            case 0x04: case 0x11: case 0x2F: case 0x49: case 0x4A: case 0x4B: case 0x5A: return n*100.0/255;
             case 0x05: case 0x0F: case 0x46: case 0x5C: return n-40.0;
             case 0x06: case 0x07: return (n-128)*100.0/128;
             case 0x0E: return n/2.0-64;
@@ -83,7 +83,8 @@ public final class ObdProtocol {
     }
     public static Map<String,Double> derived(Map<String,Double> raw) {
         Map<String,Double> out=new LinkedHashMap<>();
-        for(Pid p:PIDS)if(!p.key.equals("torquePercent")&&!p.key.equals("torqueReference")&&raw.containsKey(p.key))out.put(p.key,raw.get(p.key));
+        for(Pid p:PIDS)if(!p.key.equals("torquePercent")&&!p.key.equals("torqueReference")&&!p.key.startsWith("accelerator")&&raw.containsKey(p.key))out.put(p.key,raw.get(p.key));
+        for(String key:new String[]{"acceleratorRelative","acceleratorD","acceleratorE","acceleratorF"})if(raw.containsKey(key)){out.put("accelerator",raw.get(key));break;}
         Double map=raw.get("map"),baro=raw.get("baro"),pct=raw.get("torquePercent"),ref=raw.get("torqueReference"),rpm=raw.get("rpm"),speed=raw.get("speed"),fuel=raw.get("fuelRate");
         if(map!=null&&baro!=null)out.put("boost",(map-baro)/100.0);
         if(pct!=null&&ref!=null){
@@ -100,7 +101,7 @@ public final class ObdProtocol {
     }
     public static Set<String> sensorKeys(Set<Integer> supported) {
         Set<String> keys=new LinkedHashSet<>();
-        for(Pid p:PIDS)if(supported.contains(p.id)&&!p.key.equals("torquePercent")&&!p.key.equals("torqueReference"))keys.add(p.key);
+        for(Pid p:PIDS)if(supported.contains(p.id)&&!p.key.equals("torquePercent")&&!p.key.equals("torqueReference"))keys.add(p.key.startsWith("accelerator")?"accelerator":p.key);
         if(supported.contains(0x0B)&&supported.contains(0x33))keys.add("boost");
         if(supported.contains(0x62)&&supported.contains(0x63)){keys.add("torque");if(supported.contains(0x0C)){keys.add("power");keys.add("engineHp");keys.add("engineCv");}}
         if(supported.contains(0x0D)&&supported.contains(0x5E))keys.add("fuelNow");
