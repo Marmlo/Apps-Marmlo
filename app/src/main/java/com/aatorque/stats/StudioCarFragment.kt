@@ -33,6 +33,7 @@ import com.aatorque.stats.obd.ObdRuntime
  */
 class StudioCarFragment : CarFragment() {
     private var web: WebView? = null
+    private var parking: StudioParking? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val ctx = requireContext()
@@ -95,7 +96,9 @@ class StudioCarFragment : CarFragment() {
                     return true
                 }
             }
-            view.addJavascriptInterface(ProjectionBridge(ctx.applicationContext), "AutoTelemetryProjection")
+            val gate = StudioParking(ctx.applicationContext)
+            parking = gate
+            view.addJavascriptInterface(ProjectionBridge(ctx.applicationContext, gate), "AutoTelemetryProjection")
             val fill = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             root.addView(view, fill)
             val loading = TextView(ctx).apply {
@@ -203,6 +206,7 @@ class StudioCarFragment : CarFragment() {
 
     override fun onResume() {
         super.onResume()
+        parking?.start()
         web?.let(::refreshProjection)
     }
 
@@ -224,11 +228,14 @@ class StudioCarFragment : CarFragment() {
     }
 
     override fun onPause() {
+        parking?.stop()
         web?.onPause()
         super.onPause()
     }
 
     override fun onDestroyView() {
+        parking?.stop()
+        parking = null
         web?.let { view ->
             (view.parent as? ViewGroup)?.removeView(view)
             view.removeJavascriptInterface("AutoTelemetryProjection")
@@ -238,9 +245,9 @@ class StudioCarFragment : CarFragment() {
         super.onDestroyView()
     }
 
-    private class ProjectionBridge(private val context: Context) {
+    private class ProjectionBridge(private val context: Context, private val parking: StudioParking) {
         @JavascriptInterface
-        fun enqueueEdit(json: String): String = StudioEditQueue.enqueue(context,json)
+        fun enqueueEdit(json: String): String = StudioEditQueue.enqueue(context,json,parking.allowed())
 
         @JavascriptInterface
         fun editQueue(): String = StudioEditQueue.state(context)
@@ -259,5 +266,8 @@ class StudioCarFragment : CarFragment() {
 
         @JavascriptInterface
         fun fullUiEnabled(): Boolean = StudioProjection.fullUiEnabled(context)
+
+        @JavascriptInterface
+        fun parkingStatus(): String = parking.status()
     }
 }
