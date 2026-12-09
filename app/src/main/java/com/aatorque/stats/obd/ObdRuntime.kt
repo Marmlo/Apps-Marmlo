@@ -10,6 +10,7 @@ import java.util.UUID
 /** Process-wide state read by both WebViews. Never substitutes simulated values. */
 object ObdRuntime {
     @Volatile private var frame = ""
+    @Volatile private var vehicleInfo = ""
     @Volatile private var generation = 0L
     private var reserved: Long? = null
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("obd_runtime", Context.MODE_PRIVATE)
@@ -18,6 +19,7 @@ object ObdRuntime {
         if(reserved!=null)return null
         generation++
         reserved=generation
+        vehicleInfo=""
         prefs(c).edit().putBoolean("real", true).commit()
         frame = status("connecting", identity, "A ligar ao adaptador").toString()
         return generation
@@ -27,6 +29,8 @@ object ObdRuntime {
     }
     @Synchronized fun release(token: Long) { if(reserved==token)reserved=null }
     fun valid(token: Long) = generation == token
+    @Synchronized fun publishVehicleInfo(token: Long, info: JSONObject) { if(valid(token)) vehicleInfo=info.toString() }
+    fun vehicleInfo(): String = vehicleInfo.ifEmpty { "{}" }
     @Synchronized fun publish(token: Long, value: JSONObject) {
         if (valid(token)) frame = value.toString()
     }
@@ -40,6 +44,7 @@ object ObdRuntime {
     @Synchronized fun demo(c: Context) {
         generation++
         reserved=null
+        vehicleInfo=""
         prefs(c).edit().putBoolean("real", false).commit()
         frame = ""
     }
