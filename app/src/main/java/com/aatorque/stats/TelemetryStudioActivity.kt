@@ -234,6 +234,9 @@ class TelemetryStudioActivity : AppCompatActivity() {
         fun obdTripRevision(): String = ObdTripJournal.revision(this@TelemetryStudioActivity)
 
         @JavascriptInterface
+        fun obdActiveTrip(): String = ObdTripJournal.current(this@TelemetryStudioActivity)
+
+        @JavascriptInterface
         fun obdDemo() {
             runOnUiThread {
                 stopService(Intent(this@TelemetryStudioActivity,ObdService::class.java))
@@ -422,7 +425,10 @@ class TelemetryStudioActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::studio.isInitialized) studio.onResume()
+        if (::studio.isInitialized) {
+            studio.onResume()
+            studio.evaluateJavascript("window.revlinePhoneResume && window.revlinePhoneResume()", null)
+        }
     }
 
     override fun onPause() {
