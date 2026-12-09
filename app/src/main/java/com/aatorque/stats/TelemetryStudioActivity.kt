@@ -37,6 +37,9 @@ class TelemetryStudioActivity : AppCompatActivity() {
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingExport: String? = null
     private var obdRecovered = false
+    @Volatile private var updateStatus = JSONObject().put("state", "idle").toString()
+    @Volatile private var updateReleaseUrl: String? = null
+    private var checkingUpdates = false
     private val bluetoothPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) Toast.makeText(this, "Permissão Bluetooth necessária para ligar o adaptador", Toast.LENGTH_SHORT).show()
     }
@@ -257,6 +260,94 @@ class TelemetryStudioActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun updateStatus(): String = updateStatus
+
+        @JavascriptInterface
+        fun checkUpdates() {
+            runOnUiThread {
+                if (checkingUpdates || isFinishing || isDestroyed) return@runOnUiThread
+                checkingUpdates = true
+                updateReleaseUrl = null
+                updateStatus = JSONObject().put("state", "checking").toString()
+                lifecycleScope.launch {
+                    try {
+                        val installed = packageManager.getPackageInfo(packageName, 0).longVersionCode
+                        val result = withContext(Dispatchers.IO) {
+                            val connection = java.net.URL("https://api.github.com/repos/Marmlo/Apps-Marmlo/releases?per_page=30")
+                                .openConnection() as javax.net.ssl.HttpsURLConnection
+                            try {
+                                connection.connectTimeout = 8000
+                                connection.readTimeout = 8000
+                                connection.setRequestProperty("Accept", "application/vnd.github+json")
+                                connection.setRequestProperty("User-Agent", "Revline-Android")
+                                if (connection.responseCode != 200) error("HTTP " + connection.responseCode)
+                                val bytes = connection.inputStream.use { input ->
+                                    val out = java.io.ByteArrayOutputStream()
+                                    val buf = ByteArray(8192)
+                                    while (true) {
+                                        val n = input.read(buf)
+                                        if (n < 0) break
+                                        if (out.size() + n > 2_000_000) error("Response too large")
+                                        out.write(buf, 0, n)
+                                    }
+                                    out.toByteArray()
+                                }
+                                val releases = JSONArray(bytes.toString(Charsets.UTF_8))
+                                var bestCode = 0L
+                                var bestTag = ""
+                                var bestName = ""
+                                for (i in 0 until releases.length()) {
+                                    val release = releases.getJSONObject(i)
+                                    val tag = release.optString("tag_name")
+                                    if (release.optBoolean("draft") || !release.optBoolean("prerelease") ||
+                                        !tag.matches(Regex("revline-staging-[0-9]+-[0-9]+"))) continue
+                                    val code = Regex("(?m)^VersionCode: ([0-9]+)$").find(release.optString("body"))
+                                        ?.groupValues?.get(1)?.toLongOrNull() ?: continue
+                                    val assets = release.optJSONArray("assets") ?: continue
+                                    if (!(0 until assets.length()).any { assets.optJSONObject(it)?.optString("name") == "revline-staging.apk" }) continue
+                                    if (code > bestCode) { bestCode = code; bestTag = tag; bestName = release.optString("name") }
+                                }
+                                if (bestCode > installed) {
+                                    updateReleaseUrl = "https://github.com/Marmlo/Apps-Marmlo/releases/tag/" + bestTag
+                                    JSONObject().put("state", "available").put("name", bestName).put("versionCode", bestCode)
+                                } else JSONObject().put("state", if (bestCode == 0L) "unavailable" else "current")
+                            } finally { connection.disconnect() }
+                        }
+                        updateStatus = result.toString()
+                    } catch (_: Exception) {
+                        updateStatus = JSONObject().put("state", "error").toString()
+                    } finally { checkingUpdates = false }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun openUpdateRelease() {
+            runOnUiThread {
+                val url = updateReleaseUrl ?: "https://github.com/Marmlo/Apps-Marmlo/releases"
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    .onFailure { Toast.makeText(this@TelemetryStudioActivity, "Não foi possível abrir o GitHub", Toast.LENGTH_SHORT).show() }
+            }
+        }
+
+        @JavascriptInterface
+        fun diagnosticSummary(): String {
+            val f = runCatching { JSONObject(ObdRuntime.read(this@TelemetryStudioActivity)) }.getOrDefault(JSONObject())
+            // No VIN, adapter address, location, trip history or raw logcat.
+            return JSONObject().put("version", BuildConfig.VERSION_NAME)
+                .put("versionCode", BuildConfig.VERSION_CODE)
+                .put("android", Build.VERSION.SDK_INT)
+                .put("mode", f.optString("mode"))
+                .put("state", f.optString("state"))
+                .put("supported", f.optJSONArray("supported") ?: JSONArray())
+                .put("pids", f.optJSONArray("pids") ?: JSONArray())
+                .put("recording", f.optBoolean("recording"))
+                .put("pendingTrips", runCatching { JSONArray(ObdTripJournal.list(this@TelemetryStudioActivity)).length() }.getOrDefault(-1))
+                .put("fullUiEnabled", StudioProjection.fullUiEnabled(this@TelemetryStudioActivity))
+                .put("legacyProjection", StudioProjection.useLegacy(this@TelemetryStudioActivity)).toString()
+        }
+
+        @JavascriptInterface
         fun backupStatus(): String = StudioExternalBackup.status(this@TelemetryStudioActivity)
 
         @JavascriptInterface
@@ -286,7 +377,7 @@ class TelemetryStudioActivity : AppCompatActivity() {
             runOnUiThread {
                 if (pendingExport != null || isFinishing || isDestroyed) return@runOnUiThread
                 pendingExport = json
-                val name = if (filename in setOf("auto-telemetry-trips.json", "revline-backup.json")) filename else "auto-telemetry-save.json"
+                val name = if (filename in setOf("auto-telemetry-trips.json", "revline-backup.json", "revline-diagnostics.json")) filename else "auto-telemetry-save.json"
                 try { createDocument.launch(name) } catch (_: Exception) {
                     pendingExport = null
                     Toast.makeText(this@TelemetryStudioActivity, "Não foi possível abrir o seletor de ficheiros", Toast.LENGTH_SHORT).show()
