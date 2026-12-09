@@ -27,6 +27,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Validate Studio logic and full backups
+        run: node tools/test-studio-projection.mjs
       - name: Prepare preinstalled Android SDK
         shell: bash
         run: |
