@@ -105,10 +105,13 @@ jobs:
         run: |
           set -euo pipefail
           TAG="revline-staging-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          VERSION_CODE=$(sed -n "s/^package:.*versionCode=\x27\([0-9]*\)\x27.*/\1/p" dist/badging.txt | head -n 1)
+          test -n "$VERSION_CODE"
+          printf "VersionCode: %s\nDeveloper channel build from %s. Install using the existing trusted signing identity.\n" "$VERSION_CODE" "$GITHUB_SHA" > release-notes.txt
           gh release create "$TAG" dist/revline-staging.apk dist/SHA256SUMS.txt dist/signer.txt dist/build-info.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
             --title "Revline staging #${GITHUB_RUN_NUMBER}" \
-            --notes "Developer channel build from ${GITHUB_SHA}. Verify signing certificate compatibility before updating. Android Auto vehicle compatibility is not yet validated."
+            --notes-file release-notes.txt
       - name: Clean signing key
         if: always()
         run: rm -f "$HOME/.android/debug.keystore"
