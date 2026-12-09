@@ -38,22 +38,23 @@ jobs:
       - name: Select signing key
         id: signing
         env:
-          STORED_KEY: ${{ secrets.REVLINE_STAGING_KEYSTORE || secrets.DEBUG_KEYSTORE }}
+          STORED_KEY: ${{ secrets.REVLINE_STAGING_KEYSTORE }}
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$HOME/.android"
-          if [[ -n "$STORED_KEY" ]]; then
-            umask 077
-            printf '%s' "$STORED_KEY" | base64 --decode > "$HOME/.android/debug.keystore"
-            keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
-            echo "mode=persistent" >> "$GITHUB_OUTPUT"
-          else
-            rm -f "$HOME/.android/debug.keystore"
-            keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Revline Temporary Diagnostic,O=Android,C=US"
-            echo "mode=temporary" >> "$GITHUB_OUTPUT"
-            echo "::warning::No persistent signing secret. This APK is for a one-off diagnostic only; it cannot reliably update existing installations or later builds."
+          if [[ -z "$STORED_KEY" ]]; then
+            echo "::error::Configure REVLINE_STAGING_KEYSTORE in repository Actions secrets, then rerun this job. Temporary signing is disabled."
+            exit 1
           fi
+          mkdir -p "$HOME/.android"
+          umask 077
+          printf '%s' "$STORED_KEY" | base64 --decode > "$HOME/.android/debug.keystore"
+          CERT=$(keytool -exportcert -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)
+          if [[ "$CERT" != "8b525e15bf84a9e0b28fe317c717b381d89e84129254129754aaa4bbdc9e0512" ]]; then
+            echo "::error::Staging signing certificate does not match the pinned developer-channel identity."
+            exit 1
+          fi
+          echo "mode=persistent" >> "$GITHUB_OUTPUT"
       - name: Build installable APK
         run: |
           chmod +x gradlew
@@ -67,6 +68,7 @@ jobs:
           APK=app/build/outputs/apk/debug/app-debug.apk
           TOOLS="$ANDROID_HOME/build-tools/34.0.0"
           "$TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee signer.txt
+          grep -Fi 'Signer #1 certificate SHA-256 digest: 8b525e15bf84a9e0b28fe317c717b381d89e84129254129754aaa4bbdc9e0512' signer.txt
           "$TOOLS/aapt" dump badging "$APK" > badging.txt
           "$TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > manifest.txt
           if grep -Eq 'android:testOnly.*(0xffffffff|true|0x1([[:space:]]|$))' manifest.txt; then
@@ -75,20 +77,13 @@ jobs:
           fi
           grep -F "package: name='com.aatorque.stats'" badging.txt
           mkdir -p dist
-          if [[ "$MODE" == persistent ]]; then
-            NAME=revline-staging.apk
-          else
-            NAME=revline-staging-TEMPORARY.apk
-          fi
+          NAME=revline-staging.apk
           cp "$APK" "dist/$NAME"
           cp signer.txt badging.txt dist/
           (cd dist && sha256sum "$NAME" > SHA256SUMS.txt)
           printf 'Signing: %s\nCommit: %s\nRun: %s\n' "$MODE" "$GITHUB_SHA" "$GITHUB_RUN_ID" > dist/build-info.txt
           echo "### Revline staging APK ($MODE signing)" >> "$GITHUB_STEP_SUMMARY"
           cat dist/build-info.txt >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$MODE" == temporary ]]; then
-            echo "Do not uninstall an existing app without a verified complete backup. This key is not preserved." >> "$GITHUB_STEP_SUMMARY"
-          fi
       - uses: actions/upload-artifact@v4
         with:
           name: revline-staging-${{ steps.signing.outputs.mode }}-${{ github.run_number }}
