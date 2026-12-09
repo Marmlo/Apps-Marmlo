@@ -37,7 +37,7 @@ object StudioEditQueue {
         JSONObject().put("count",s.getJSONArray("pending").length()).put("receipt",s.opt("receipt")?:JSONObject.NULL).put("conflict",s.optString("conflict")).toString()
     }.getOrElse { JSONObject().put("error","Fila de sincronização indisponível").toString() }
 
-    @Synchronized fun enqueue(c: Context,json: String): String = runCatching {
+    @Synchronized fun enqueue(c: Context,json: String, parked: Boolean = false): String = runCatching {
         require(json.length<=MAX_BYTES)
         val edit=JSONObject(json)
         val id=edit.getString("id")
@@ -47,7 +47,7 @@ object StudioEditQueue {
         require(identity.length<=300 && identity==snapshot.getString("identity"))
         val changes=edit.getJSONArray("changes")
         require(changes.length() in 1..96)
-        val full=StudioProjection.fullUiEnabled(c)&&JSONObject(ObdRuntime.read(c)).optString("mode")!="real"
+        val full=StudioProjection.fullUiEnabled(c)&&parked
         for(i in 0 until changes.length()){
             val change=changes.getJSONObject(i)
             val field=change.getString("field")
