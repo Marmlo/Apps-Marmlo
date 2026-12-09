@@ -898,9 +898,8 @@ function mergeVehicleInfo(car,info){
  if(car.vin&&vin&&car.vin.trim().toUpperCase()!==vin)return {car,changed:false,mismatch:true};
  // Do not attribute other ECU metadata to an existing VIN without confirming it.
  if(car.vin&&!vin)return {car,changed:false,mismatch:false};
- // Without a VIN, do not attribute any ECU metadata to this profile.
+ // When no VIN is stored or returned, allow partial results for the selected session.
  for(const k of vehicleInfoKeys){
-  if(k!=='vin'&&!vin)continue;
   const value=k==='vin'?vin:info?.[k];
   if(typeof value!=='string'||!value.trim()||value.length>100||String(car[k]||'').trim())continue;
   next[k]=value.trim();next.obdSources[k]=true;
@@ -1181,11 +1180,11 @@ function pollVehicleInfo(frame){
   if(info.identity!==obdIdentity())return;
   const key=raw+'|'+obdIdentity();
   if(key!==lastVehicleInfoKey&&!document.activeElement?.id?.startsWith('carField-')){
-   const result=mergeVehicleInfo(cfg.car,info);
+   const result=info.state==='done'?mergeVehicleInfo(cfg.car,info):{car:cfg.car,changed:false,mismatch:false};
    if(result.mismatch){vehicleInfoMessage='VIN diferente do perfil. Confirma o veículo selecionado antes de editar ou registar viagens.'}
    else{
     if(result.changed){const old=cfg.car;cfg.car=result.car;if(!save()){cfg.car=old;return}drawProfile();drawDash()}
-    vehicleInfoMessage=info.state==='done'?(info.vin?'Identificação concluída. Completa ou corrige os restantes campos manualmente.':'VIN indisponível ou resposta ambígua. Preenche manualmente.'):'A aguardar leitura automática com o veículo parado…';
+    vehicleInfoMessage=info.state==='done'?(info.vin?'Identificação concluída. Completa ou corrige os restantes campos manualmente.':'VIN indisponível ou resposta ambígua. Confirma os dados parciais e completa manualmente.'):'A aguardar leitura automática com o veículo parado…';
    }
    lastVehicleInfoKey=key;
   }
