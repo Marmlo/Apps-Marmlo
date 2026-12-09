@@ -18,6 +18,9 @@ internal class StudioParking(private val context: Context) {
     @Volatile private var drivingAllowed = false
     @Volatile private var brakeApplied = false
     @Volatile private var connected = false
+    @Volatile private var drivingKnown = false
+    @Volatile private var brakeKnown = false
+    @Volatile private var lastStatus = ""
 
     private val listener = CarSensorManager.OnSensorChangedListener { source, event ->
         if (active && source === manager) update(event)
@@ -26,10 +29,10 @@ internal class StudioParking(private val context: Context) {
     private fun update(event: CarSensorEvent) {
         try {
             when (event.sensorType) {
-                CarSensorManager.SENSOR_TYPE_DRIVING_STATUS -> drivingAllowed = event.drivingStatusData.status == 0
-                CarSensorManager.SENSOR_TYPE_PARKING_BRAKE -> brakeApplied = event.parkingBrakeData.isEngaged
+                CarSensorManager.SENSOR_TYPE_DRIVING_STATUS -> { drivingAllowed = event.drivingStatusData.status == 0; drivingKnown = true }
+                CarSensorManager.SENSOR_TYPE_PARKING_BRAKE -> { brakeApplied = event.parkingBrakeData.isEngaged; brakeKnown = true }
             }
-        } catch (_: Exception) { drivingAllowed = false; brakeApplied = false }
+        } catch (_: Exception) { drivingAllowed = false; brakeApplied = false; drivingKnown = false; brakeKnown = false }
     }
 
     private val callback = object : CarConnectionCallback() {
@@ -39,8 +42,15 @@ internal class StudioParking(private val context: Context) {
                 val m = source.getCarManager(Car.SENSOR_SERVICE) as CarSensorManager
                 manager = m
                 for (type in listOf(CarSensorManager.SENSOR_TYPE_DRIVING_STATUS, CarSensorManager.SENSOR_TYPE_PARKING_BRAKE)) {
-                    m.addListener(listener, type, CarSensorManager.SENSOR_RATE_NORMAL)
-                    m.getLatestSensorEvent(type)?.let(::update)
+                    // An unsupported sensor must not prevent registration of the other.
+                    try {
+                        m.addListener(listener, type, CarSensorManager.SENSOR_RATE_NORMAL)
+                        m.getLatestSensorEvent(type)?.let(::update)
+                    } catch (e: Exception) {
+                        Timber.w(e, "Revline: host sensor %d unavailable", type)
+                    } catch (_: LinkageError) {
+                        Timber.w("Revline: host sensor %d unsupported", type)
+                    }
                 }
                 connected = true
             } catch (e: Exception) {
@@ -50,7 +60,7 @@ internal class StudioParking(private val context: Context) {
         }
         override fun onDisconnected(source: Car) {
             if (source !== car) return
-            connected = false; drivingAllowed = false; brakeApplied = false; manager = null
+            connected = false; drivingAllowed = false; brakeApplied = false; drivingKnown = false; brakeKnown = false; manager = null
         }
     }
 
@@ -67,14 +77,14 @@ internal class StudioParking(private val context: Context) {
     }
 
     fun stop() {
-        active = false; connected = false; drivingAllowed = false; brakeApplied = false
+        active = false; connected = false; drivingAllowed = false; brakeApplied = false; drivingKnown = false; brakeKnown = false
         val old = car
         car = null; manager = null
         runCatching { old?.disconnect() }
     }
 
     fun allowed(): Boolean {
-        if (!active || !connected || !drivingAllowed || !brakeApplied) return false
+        if (!active || !connected || !drivingKnown || !brakeKnown || !drivingAllowed || !brakeApplied) return false
         // Any observed movement overrides the host state. An OBD session without
         // fresh speed data cannot be used to unlock the extended interface.
         return runCatching {
@@ -86,7 +96,15 @@ internal class StudioParking(private val context: Context) {
         }.getOrDefault(false)
     }
 
-    fun status(): String = JSONObject().put("available", connected)
-        .put("unrestricted", drivingAllowed).put("brake", brakeApplied)
-        .put("parked", allowed()).toString()
+    fun status(): String {
+        val result = JSONObject().put("available", connected)
+            .put("drivingKnown", drivingKnown).put("brakeKnown", brakeKnown)
+            .put("unrestricted", drivingAllowed).put("brake", brakeApplied)
+            .put("parked", allowed()).toString()
+        if (result != lastStatus) {
+            lastStatus = result
+            Timber.i("Revline: parking state %s", result)
+        }
+        return result
+    }
 }
