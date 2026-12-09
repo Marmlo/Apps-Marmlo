@@ -34,6 +34,23 @@ import com.aatorque.stats.obd.ObdRuntime
 class StudioCarFragment : CarFragment() {
     private var web: WebView? = null
     private var parking: StudioParking? = null
+    private val pulseHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var pulseActive = false
+    private var pulseInFlight = false
+    private val projectionPulse = object : Runnable {
+        override fun run() {
+            if (!pulseActive) return
+            val view = web
+            if (view != null && view.isAttachedToWindow && !pulseInFlight) {
+                pulseInFlight = true
+                view.evaluateJavascript("window.revlineProjectionPulse && window.revlineProjectionPulse()") {
+                    pulseInFlight = false
+                    if (web === view && pulseActive) view.postInvalidateOnAnimation()
+                }
+            }
+            pulseHandler.postDelayed(this, 1000)
+        }
+    }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val ctx = requireContext()
@@ -207,6 +224,8 @@ class StudioCarFragment : CarFragment() {
     override fun onResume() {
         super.onResume()
         parking?.start()
+        pulseActive = true; pulseInFlight = false
+        pulseHandler.removeCallbacks(projectionPulse); pulseHandler.post(projectionPulse)
         web?.let(::refreshProjection)
     }
 
@@ -228,12 +247,14 @@ class StudioCarFragment : CarFragment() {
     }
 
     override fun onPause() {
+        pulseActive = false; pulseHandler.removeCallbacks(projectionPulse)
         parking?.stop()
         web?.onPause()
         super.onPause()
     }
 
     override fun onDestroyView() {
+        pulseActive = false; pulseHandler.removeCallbacks(projectionPulse)
         parking?.stop()
         parking = null
         web?.let { view ->
@@ -260,6 +281,9 @@ class StudioCarFragment : CarFragment() {
 
         @JavascriptInterface
         fun obdSnapshot(): String = ObdRuntime.read(context)
+
+        @JavascriptInterface
+        fun obdActiveTrip(): String = if (parking.allowed()) com.aatorque.stats.obd.ObdTripJournal.current(context) else "{}"
 
         @JavascriptInterface
         fun snapshotRevision(): String = StudioProjection.revision(context)
