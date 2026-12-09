@@ -29,6 +29,11 @@ jobs:
           java-version: '17'
       - name: Validate Studio logic and full backups
         run: node tools/test-studio-projection.mjs
+      - name: Validate OBD pedal protocol
+        run: |
+          mkdir -p /tmp/revline-obd-test
+          javac -d /tmp/revline-obd-test app/src/main/java/com/aatorque/stats/obd/ObdProtocol.java tools/ObdPedalSmokeTest.java
+          java -cp /tmp/revline-obd-test com.aatorque.stats.obd.ObdPedalSmokeTest
       - name: Prepare preinstalled Android SDK
         shell: bash
         run: |
