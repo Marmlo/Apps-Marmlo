@@ -1227,7 +1227,7 @@ function discoverPairedObd(force=false){
   const data=JSON.parse(bridge.obdPaired()),devices=Array.isArray(data.devices)?data.devices:[];
   const saved=devices.find(d=>d.address?.toUpperCase()===cfg.obd.adapter?.toUpperCase());
   const candidates=devices.filter(d=>/\b(?:ELM\s*327|OBD(?:II|2)?|VLINKER|OBDLINK|VEEPEAK|VIECAR)\b/i.test(d.name||''));
-  const found=saved||(!cfg.obd.adapter&&candidates.length===1?candidates[0]:null);
+  const found=data.permission&&data.enabled?(saved||(!cfg.obd.adapter&&candidates.length===1?candidates[0]:null)):null;
   const note=!data.permission?'Autoriza Bluetooth nas Settings.':!data.enabled?'Ativa Bluetooth.':found?'Adaptador emparelhado: '+found.name+' · a tentar ligar':candidates.length>1?'Vários adaptadores encontrados. Seleciona o correto.':'Nenhum adaptador OBD emparelhado identificado.';
   if(found&&!cfg.obd.adapter){cfg.obd.adapter=found.address;if(!save()){cfg.obd.adapter='';return}autoObdNext=0;refreshPairedObd()}
   if(note!==lastObdDiscoveryNote){lastObdDiscoveryNote=note;try{bridge.obdDiscoveryNotice?.(note)}catch(e){}}
@@ -1599,8 +1599,9 @@ if(projectionMode){
  window.autoTelemetryProjectionReady=true;
  window.revlineProjectionRefresh=()=>{
   refreshParkingUi();updateProjection();const size=projectionViewportSize();
-  if(size&&(size!==projectionViewportKey||cfg.format!==projectionFormat()))resizeProjection();if(realMode())pollObd(true)
+  if(size&&(size!==projectionViewportKey||cfg.format!==projectionFormat()))resizeProjection()
  };
+ window.revlineProjectionPulse=()=>{window.revlineProjectionRefresh();if(realMode()){pollObd();if(view==='dash')readings()}};
  window.revlineProjectionLayoutReady=()=>{
   const size=projectionViewportSize();if(!size)return false;
   if(size!==projectionViewportKey||cfg.format!==projectionFormat())resizeProjection();
