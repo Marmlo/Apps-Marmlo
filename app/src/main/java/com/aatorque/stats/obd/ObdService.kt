@@ -221,6 +221,9 @@ class ObdService : Service() {
             lastGood=SystemClock.elapsedRealtime();lastTick=lastGood
             var frameCount=0L
             var previousSpeed: Reading?=null
+            val info=JSONObject().put("identity",identity).put("state","waiting")
+            val infoRequests=ArrayDeque<Int>().apply { add(0); if(0x51 in supported)add(0x51) }
+            ObdRuntime.publishVehicleInfo(token,info)
             var acceleration: Reading?=null
             while(alive()){
                 val now=SystemClock.elapsedRealtime()
@@ -272,6 +275,24 @@ class ObdService : Service() {
                         .put("pids",pidList).put("sequence",++frameCount).put("timestamp",System.currentTimeMillis())
                         .put("recording",trip!=null)
                     ObdRuntime.publish(token,frame)
+                }
+                // Optional, read-only identification: one request between telemetry cycles,
+                // only with a fresh zero-speed reading. Never issue diagnostic writes.
+                val speedReading=readings["speed"]
+                if(alive()&&infoRequests.isNotEmpty()&&speedReading!=null&&speedReading.value==0.0&&SystemClock.elapsedRealtime()-speedReading.at<=1500){
+                    val request=infoRequests.removeFirst()
+                    info.put("state","reading")
+                    ObdRuntime.publishVehicleInfo(token,info)
+                    val response=elm.ask(if(request==0x51)"0151" else "09%02X".format(request),3500)
+                    when(request){
+                        0 -> { val types=ObdProtocol.vehicleInfoSupported(response); for(pid in listOf(2,4,10))if(pid in types)infoRequests.add(pid) }
+                        0x51 -> ObdProtocol.vehicleFuel(response)?.let { info.put("fuel",it) }
+                        2 -> ObdProtocol.vehicleInfoText(response,2)?.let { info.put("vin",it) }
+                        4 -> ObdProtocol.vehicleInfoText(response,4)?.let { info.put("calibration",it) }
+                        10 -> ObdProtocol.vehicleInfoText(response,10)?.let { info.put("ecu",it) }
+                    }
+                    info.put("state",if(infoRequests.isEmpty())"done" else "reading")
+                    ObdRuntime.publishVehicleInfo(token,info)
                 }
                 Thread.sleep(60)
             }
