@@ -180,7 +180,8 @@ public final class ObdProtocol {
             case 19:return "Híbrido diesel";
             case 20:return "Híbrido elétrico";
             case 21:return "Híbrido (combustível e eletricidade)";
-            case 23:return "Híbrido diesel";
+            case 22:return "Híbrido · regeneração";
+            case 23:return "Bi-fuel · diesel";
             default:return null;
         }
     }
