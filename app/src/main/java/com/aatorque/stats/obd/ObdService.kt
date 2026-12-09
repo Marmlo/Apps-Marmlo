@@ -204,9 +204,11 @@ class ObdService : Service() {
                 if(base==0&&result.isEmpty())throw IOException("ECU sem resposta OBD-II. Confirma a ignição e o adaptador.")
                 supported.addAll(result)
             }
-            val candidates=ObdProtocol.PIDS.filter { it.id in supported }
+            val pedalPid=listOf(0x5A,0x49,0x4A,0x4B).firstOrNull { it in supported }
+            val candidates=ObdProtocol.PIDS.filter { it.id in supported && (!it.key.startsWith("accelerator") || it.id==pedalPid) }
             if(candidates.isEmpty())throw IOException("Nenhum dos PIDs disponíveis está implementado")
             val priority=mutableSetOf("speed","rpm","fuelRate")
+            candidates.firstOrNull { it.key.startsWith("accelerator") }?.let { priority.add(it.key) }
             // Keep the torque pair close to the RPM sample so derived kW/HP/CV
             // do not routinely expire while rotating slower PIDs.
             if(supported.contains(0x0C)&&supported.contains(0x62)&&supported.contains(0x63)){
@@ -267,13 +269,13 @@ class ObdService : Service() {
                     trip?.let {
                         it.sample(System.currentTimeMillis(),if(justStarted)0.0 else dt,values)
                         values.putAll(it.metrics())
-                        if(at-checkpointAt>=15000){if(!ObdTripJournal.checkpoint(this,it.envelope()))throw IOException("Não foi possível guardar a viagem");checkpointAt=at}
+                        if(at-checkpointAt>=5000){if(!ObdTripJournal.checkpoint(this,it.envelope()))throw IOException("Não foi possível guardar a viagem");checkpointAt=at}
                     }
                     if(!alive())break
                     val frame=ObdRuntime.status("connected",identity,if(values.isEmpty())"Ligado · à espera de dados" else "Ligado · leituras OBD-II")
                         .put("values",JSONObject().apply { for ((key, value) in values) put(key, value) }).put("supported",JSONArray((advertised+if(supported.contains(0x0D))setOf("acceleration")else emptySet()).toList()))
                         .put("pids",pidList).put("sequence",++frameCount).put("timestamp",System.currentTimeMillis())
-                        .put("recording",trip!=null)
+                        .put("recording",trip!=null).put("acceleratorPid",pedalPid?.let { "%02X".format(it) } ?: "")
                     ObdRuntime.publish(token,frame)
                 }
                 // Optional, read-only identification: one request between telemetry cycles,
