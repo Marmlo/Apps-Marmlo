@@ -84,6 +84,17 @@ class TelemetryStudioActivity : AppCompatActivity() {
         catch(e: Exception){ObdRuntime.publish(token,ObdRuntime.status("error",identity,"Não foi possível iniciar: "+e.javaClass.simpleName));ObdRuntime.release(token)}
     }
 
+    private val backupFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null && uri.scheme == "content") {
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                StudioExternalBackup.select(this, uri)
+            } catch (_: Exception) {
+                Toast.makeText(this, "Não foi possível autorizar a pasta de backup", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     private val openDocument = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val callback = fileCallback
         fileCallback = null
@@ -243,16 +254,36 @@ class TelemetryStudioActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun backupStatus(): String = StudioExternalBackup.status(this@TelemetryStudioActivity)
+
+        @JavascriptInterface
+        fun backupChooseFolder() {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    try { backupFolder.launch(null) }
+                    catch (_: Exception) { Toast.makeText(this@TelemetryStudioActivity, "Seletor de pasta indisponível", Toast.LENGTH_SHORT).show() }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun backupEnable(enabled: Boolean) = StudioExternalBackup.enable(this@TelemetryStudioActivity, enabled)
+
+        @JavascriptInterface
+        fun backupOffer(json: String, force: Boolean) = StudioExternalBackup.offer(this@TelemetryStudioActivity, json, force)
+
+        @JavascriptInterface
         fun exportJson(filename: String, json: String) {
             // Only packaged local UI can access this bridge. No arbitrary paths or network.
-            if (json.length > 6_000_000) {
+            val limit = if (filename == "revline-backup.json") 16 * 1024 * 1024 else 6_000_000
+            if (json.toByteArray(Charsets.UTF_8).size > limit) {
                 runOnUiThread { Toast.makeText(this@TelemetryStudioActivity, "Save demasiado grande para exportar", Toast.LENGTH_SHORT).show() }
                 return
             }
             runOnUiThread {
                 if (pendingExport != null || isFinishing || isDestroyed) return@runOnUiThread
                 pendingExport = json
-                val name = if (filename == "auto-telemetry-trips.json") filename else "auto-telemetry-save.json"
+                val name = if (filename in setOf("auto-telemetry-trips.json", "revline-backup.json")) filename else "auto-telemetry-save.json"
                 try { createDocument.launch(name) } catch (_: Exception) {
                     pendingExport = null
                     Toast.makeText(this@TelemetryStudioActivity, "Não foi possível abrir o seletor de ficheiros", Toast.LENGTH_SHORT).show()
@@ -274,6 +305,7 @@ class TelemetryStudioActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        StudioExternalBackup.flush(this)
         if (::studio.isInitialized) studio.onPause()
         super.onPause()
     }
