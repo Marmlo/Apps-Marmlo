@@ -9,7 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/** SAE J1979 Mode 01 only. ELM output with headers off, spaces on or off. */
+/** SAE J1979 read-only Modes 01 and 09. ELM output with headers off, spaces on or off. */
 public final class ObdProtocol {
     private ObdProtocol() {}
     public static final class Pid {
@@ -71,7 +71,7 @@ public final class ObdProtocol {
             case 0x06: case 0x07: return (n-128)*100.0/128;
             case 0x0E: return n/2.0-64;
             case 0x0C: return word/4.0;
-            case 0x0D: case 0x0B: case 0x33: return (double)n;
+            case 0x51: case 0x0D: case 0x0B: case 0x33: return (double)n;
             case 0x10: return word/100.0;
             case 0x23: return word/10.0; // 10 kPa per bit = 0.1 bar
             case 0x42: return word/1000.0;
@@ -108,5 +108,80 @@ public final class ObdProtocol {
         if(supported.contains(0x0D)&&supported.contains(0x5E))keys.add("fuelUsed");
         if(supported.contains(0x0D)&&supported.contains(0x5E))keys.add("fuelAvg");
         return keys;
+    }
+
+    /** Mode 09 supported information types (headers off). */
+    public static Set<Integer> vehicleInfoSupported(String raw) {
+        Set<Integer> out=new LinkedHashSet<>();
+        if(raw==null)return out;
+        for(String line:raw.toUpperCase(Locale.US).split("[\\r\\n>]+")){
+            String s=line.replaceAll("\\s+","");
+            if(!s.matches("4900[0-9A-F]{8}"))continue;
+            long bits=Long.parseLong(s.substring(4),16);
+            for(int i=1;i<=32;i++)if((bits&(1L<<(32-i)))!=0)out.add(i);
+        }
+        return out;
+    }
+    /** Accept one unambiguous ASCII result; reject interleaved/incomplete replies. */
+    public static String vehicleInfoText(String raw,int pid) {
+        if(raw==null||!(pid==2||pid==4||pid==10))return null;
+        String prefix=String.format(Locale.US,"49%02X",pid);
+        List<String> rows=new ArrayList<>();
+        for(String line:raw.toUpperCase(Locale.US).split("[\\r\\n>]+")){
+            String s=line.trim().replaceAll("\\s+","");
+            if(s.matches("[0-9A-F]{1,3}:[0-9A-F]+")||s.startsWith(prefix))rows.add(s);
+        }
+        if(rows.isEmpty())return null;
+        String hex="";
+        if(rows.get(0).startsWith("0:")){
+            for(int i=0;i<rows.size();i++){
+                String tag=Integer.toHexString(i).toUpperCase(Locale.US)+":";
+                if(!rows.get(i).startsWith(tag))return null;
+                hex+=rows.get(i).substring(tag.length());
+            }
+            if(!hex.startsWith(prefix+"01"))return null;
+            hex=hex.substring(6);
+        }else if(rows.size()==1){
+            if(!rows.get(0).startsWith(prefix+"01"))return null;
+            hex=rows.get(0).substring(6);
+        }else{
+            for(int i=0;i<rows.size();i++){
+                String tag=prefix+String.format(Locale.US,"%02X",i+1);
+                if(!rows.get(i).startsWith(tag))return null;
+                hex+=rows.get(i).substring(6);
+            }
+        }
+        if(hex.length()%2!=0||!hex.matches("[0-9A-F]+")||hex.length()>200)return null;
+        StringBuilder text=new StringBuilder();
+        for(int i=0;i<hex.length();i+=2){
+            int n=Integer.parseInt(hex.substring(i,i+2),16);
+            if(n==0||n==255)continue;
+            if(n<32||n>126)return null;
+            text.append((char)n);
+        }
+        String v=text.toString().trim();
+        if(pid==2)return v.matches("[A-HJ-NPR-Z0-9]{17}")&&!v.matches("0+")?v:null;
+        return !v.isEmpty()&&v.length()<=(pid==4?16:20)?v:null;
+    }
+    public static String vehicleFuel(String raw) {
+        Double code=decode(new Pid(0x51,1,"fuelType"),raw);
+        if(code==null)return null;
+        switch(code.intValue()){
+            case 1:return "Gasolina";
+            case 2:return "Metanol";
+            case 3:return "Etanol";
+            case 4:return "Diesel";
+            case 5:return "GPL";
+            case 6:return "GNC";
+            case 7:return "Propano";
+            case 8:return "Elétrico";
+            case 17:return "Híbrido a gasolina";
+            case 18:return "Híbrido a etanol";
+            case 19:return "Híbrido diesel";
+            case 20:return "Híbrido elétrico";
+            case 21:return "Híbrido (combustível e eletricidade)";
+            case 23:return "Híbrido diesel";
+            default:return null;
+        }
     }
 }
