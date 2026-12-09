@@ -63,7 +63,7 @@ object StudioProjection {
 
     fun fullUiEnabled(context: Context): Boolean =
         context.applicationContext.getSharedPreferences("studio_projection", Context.MODE_PRIVATE)
-            .getBoolean("full_ui", false)
+            .getBoolean("full_ui", true)
 
     fun setFullUi(context: Context, value: Boolean): Boolean =
         context.applicationContext.getSharedPreferences("studio_projection", Context.MODE_PRIVATE)
