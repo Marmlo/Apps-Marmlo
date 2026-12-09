@@ -168,6 +168,9 @@ class TelemetryStudioActivity : AppCompatActivity() {
         fun obdSnapshot(): String = ObdRuntime.read(this@TelemetryStudioActivity)
 
         @JavascriptInterface
+        fun obdVehicleInfo(): String = ObdRuntime.vehicleInfo()
+
+        @JavascriptInterface
         fun obdPaired(): String = pairedObdDevices()
 
         @JavascriptInterface
