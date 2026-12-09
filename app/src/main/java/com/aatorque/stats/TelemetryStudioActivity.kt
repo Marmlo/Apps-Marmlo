@@ -199,6 +199,14 @@ class TelemetryStudioActivity : AppCompatActivity() {
         fun obdPaired(): String = pairedObdDevices()
 
         @JavascriptInterface
+        fun obdDiscoveryNotice(message: String) {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
+                    Toast.makeText(this@TelemetryStudioActivity, message.take(160), Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        @JavascriptInterface
         fun obdNotificationAllowed(): Boolean = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(this@TelemetryStudioActivity,Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED
 
