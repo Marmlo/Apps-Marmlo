@@ -40,6 +40,7 @@ class StudioCarFragment : CarFragment() {
     private val projectionPulse = object : Runnable {
         override fun run() {
             if (!pulseActive) return
+            parking?.refresh()
             val view = web
             if (view != null && view.isAttachedToWindow && !pulseInFlight) {
                 pulseInFlight = true
