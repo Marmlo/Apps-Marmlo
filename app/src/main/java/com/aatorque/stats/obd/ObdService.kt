@@ -234,7 +234,7 @@ class ObdService : Service() {
                 if(now-sessionStart>=6*60*60*1000L)throw IOException("Limite de 6 horas da sessão atingido. Volta a ligar.")
                 // Interleave slow sensors with speed/RPM to preserve useful motion sampling.
                 val levelDue=fuelLevelPid!=null && (lastFuelLevelAttempt?.let { now-it>=8000L } ?: true)
-                val slow=if(levelDue)listOfNotNull(fuelLevelPid) else if(rest.isNotEmpty())listOf(rest[index++%rest.size]) else if(fast.isEmpty())listOfNotNull(fuelLevelPid) else emptyList()
+                val slow=if(levelDue)listOfNotNull(fuelLevelPid) else if(rest.isNotEmpty())listOf(rest[index++%rest.size]) else emptyList()
                 val cycle=fast+slow
                 for(pid in cycle){
                     if(!alive())break
