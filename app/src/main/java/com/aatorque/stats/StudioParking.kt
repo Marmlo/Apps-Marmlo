@@ -21,6 +21,9 @@ internal class StudioParking(private val context: Context) {
     @Volatile private var drivingKnown = false
     @Volatile private var brakeKnown = false
     @Volatile private var lastStatus = ""
+    private var lastConnectAttempt = 0L
+    private var lastRefresh = 0L
+    private var failedRefreshes = 0
 
     private val listener = CarSensorManager.OnSensorChangedListener { source, event ->
         if (active && source === manager) update(event)
@@ -67,6 +70,17 @@ internal class StudioParking(private val context: Context) {
     fun start() {
         if (active) return
         active = true
+        lastRefresh = 0L
+        connect()
+    }
+
+    private fun connect() {
+        lastConnectAttempt = android.os.SystemClock.elapsedRealtime()
+        connected = false; drivingAllowed = false; brakeApplied = false; drivingKnown = false; brakeKnown = false
+        val previous = car
+        car = null; manager = null
+        runCatching { previous?.disconnect() }
+        failedRefreshes = 0
         try {
             val c = Car.createCar(context, callback)
             car = c
@@ -74,6 +88,42 @@ internal class StudioParking(private val context: Context) {
         } catch (e: Exception) {
             Timber.w(e, "Revline: no host parking state")
         } catch (_: LinkageError) { connected = false }
+    }
+
+    /** Called on the projection main-thread heartbeat, not the WebView bridge thread. */
+    fun refresh() {
+        if (!active) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastRefresh < 1000L) return
+        lastRefresh = now
+        val m = manager
+        if (!connected || m == null) {
+            if (now - lastConnectAttempt >= 5000L) connect()
+            return
+        }
+        var failed = false
+        for (type in listOf(CarSensorManager.SENSOR_TYPE_DRIVING_STATUS, CarSensorManager.SENSOR_TYPE_PARKING_BRAKE)) {
+            try {
+                val latest = m.getLatestSensorEvent(type)
+                if (latest != null) update(latest)
+                else {
+                    failed = true
+                    if (type == CarSensorManager.SENSOR_TYPE_DRIVING_STATUS) { drivingKnown = false; drivingAllowed = false }
+                    else { brakeKnown = false; brakeApplied = false }
+                }
+            } catch (_: Exception) {
+                failed = true
+                if (type == CarSensorManager.SENSOR_TYPE_DRIVING_STATUS) { drivingKnown = false; drivingAllowed = false }
+                else { brakeKnown = false; brakeApplied = false }
+            } catch (_: LinkageError) {
+                failed = true
+                drivingKnown = false; brakeKnown = false; drivingAllowed = false; brakeApplied = false
+            }
+        }
+        // Missing host information never unlocks Studio. Re-establish the subscription
+        // after repeated failures without restarting the WebView or OBD session.
+        failedRefreshes = if (failed) failedRefreshes + 1 else 0
+        if (failedRefreshes >= 5 && now - lastConnectAttempt >= 10000L) connect()
     }
 
     fun stop() {
