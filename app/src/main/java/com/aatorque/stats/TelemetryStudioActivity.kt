@@ -379,6 +379,8 @@ class TelemetryStudioActivity : AppCompatActivity() {
                 .put("state", f.optString("state"))
                 .put("supported", f.optJSONArray("supported") ?: JSONArray())
                 .put("pids", f.optJSONArray("pids") ?: JSONArray())
+                .put("fuelLevelStatus", f.optString("fuelLevelStatus", "unknown"))
+                .put("acceleratorPid", f.optString("acceleratorPid"))
                 .put("recording", f.optBoolean("recording"))
                 .put("pendingTrips", runCatching { JSONArray(ObdTripJournal.list(this@TelemetryStudioActivity)).length() }.getOrDefault(-1))
                 .put("fullUiEnabled", StudioProjection.fullUiEnabled(this@TelemetryStudioActivity))
