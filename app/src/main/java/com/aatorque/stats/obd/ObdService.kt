@@ -215,7 +215,9 @@ class ObdService : Service() {
                 priority.add("torquePercent");priority.add("torqueReference")
             }
             val fast=candidates.filter { it.key in priority }
-            val rest=candidates.filterNot { it in fast }
+            val fuelLevelPid=candidates.firstOrNull { it.key=="fuelLevel" }
+            val rest=candidates.filterNot { it in fast || it.key=="fuelLevel" }
+            var lastFuelLevelAttempt: Long?=null
             val advertised=ObdProtocol.sensorKeys(supported)
             val readings=linkedMapOf<String,Reading>()
             val pidList=JSONArray(supported.sorted().map { "%02X".format(it) })
@@ -231,9 +233,12 @@ class ObdService : Service() {
                 val now=SystemClock.elapsedRealtime()
                 if(now-sessionStart>=6*60*60*1000L)throw IOException("Limite de 6 horas da sessão atingido. Volta a ligar.")
                 // Interleave slow sensors with speed/RPM to preserve useful motion sampling.
-                val cycle=if(fast.isEmpty())listOf(rest[index++%rest.size])else fast+(if(rest.isEmpty())emptyList()else listOf(rest[index++%rest.size]))
+                val levelDue=fuelLevelPid!=null && (lastFuelLevelAttempt?.let { now-it>=8000L } ?: true)
+                val slow=if(levelDue)listOfNotNull(fuelLevelPid) else if(rest.isNotEmpty())listOf(rest[index++%rest.size]) else if(fast.isEmpty())listOfNotNull(fuelLevelPid) else emptyList()
+                val cycle=fast+slow
                 for(pid in cycle){
                     if(!alive())break
+                    if(pid.key=="fuelLevel")lastFuelLevelAttempt=SystemClock.elapsedRealtime()
                     val value=ObdProtocol.decode(pid,elm.ask(ObdProtocol.command(pid.id)))
                     val at=SystemClock.elapsedRealtime()
                     if(value==null)readings.remove(pid.key)else{
@@ -246,7 +251,7 @@ class ObdService : Service() {
                         }
                     }
                     if(at-lastGood>10000)throw IOException("ECU deixou de responder")
-                    val raw=readings.filter { (k,v)->at-v.at<=if(k=="speed"||k=="rpm"||k=="fuelRate")3000L else 12000L }.mapValues { it.value.value }
+                    val raw=readings.filter { (k,v)->at-v.at<=when(k){"speed","rpm","fuelRate"->3000L;"fuelLevel"->30000L;else->12000L} }.mapValues { it.value.value }
                     val values=ObdProtocol.derived(raw).toMutableMap()
                     // Derived values involving multiple PIDs need close timestamps, not old sensor readings.
                     fun coherent(vararg keys:String):Boolean {
@@ -276,6 +281,7 @@ class ObdService : Service() {
                         .put("values",JSONObject().apply { for ((key, value) in values) put(key, value) }).put("supported",JSONArray((advertised+if(supported.contains(0x0D))setOf("acceleration")else emptySet()).toList()))
                         .put("pids",pidList).put("sequence",++frameCount).put("timestamp",System.currentTimeMillis())
                         .put("recording",trip!=null).put("acceleratorPid",pedalPid?.let { "%02X".format(it) } ?: "")
+                        .put("fuelLevelStatus",if(fuelLevelPid==null)"unsupported" else if(raw.containsKey("fuelLevel"))"available" else if(lastFuelLevelAttempt==null)"waiting" else "no-reading")
                     ObdRuntime.publish(token,frame)
                 }
                 // Optional, read-only identification: one request between telemetry cycles,
