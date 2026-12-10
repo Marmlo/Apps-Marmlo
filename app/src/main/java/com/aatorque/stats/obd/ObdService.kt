@@ -187,6 +187,8 @@ class ObdService : Service() {
     private fun runSession(transport: String,address: String,port: Int,powertrain: String) {
         var trip: ObdTrip?=null
         var error: String?=null
+        var protection: String?=null
+        var parkedSince: Long?=null
         var checkpointAt=0L
         var lastGood=0L
         var lastTick=SystemClock.elapsedRealtime()
@@ -201,7 +203,7 @@ class ObdService : Service() {
                 if(!alive())return
                 if(base!=0&&!supported.contains(base))break
                 val result=ObdProtocol.supported(elm.ask(ObdProtocol.command(base),if(base==0)12000 else 5000),base)
-                if(base==0&&result.isEmpty())throw IOException("ECU sem resposta OBD-II. Confirma a ignição e o adaptador.")
+                if(base==0&&result.isEmpty()){protection="Proteção OBD: ECU sem resposta. Confirma a ignição antes de ligar novamente.";return}
                 supported.addAll(result)
             }
             val pedalPid=listOf(0x5A,0x49,0x4A,0x4B).firstOrNull { it in supported }
@@ -250,9 +252,20 @@ class ObdService : Service() {
                             previousSpeed=sample
                         }
                     }
-                    if(at-lastGood>10000)throw IOException("ECU deixou de responder")
+                    if(at-lastGood>10000){protection="Proteção OBD: ECU deixou de responder.";return}
                     val raw=readings.filter { (k,v)->at-v.at<=when(k){"speed","rpm","fuelRate"->3000L;"fuelLevel"->30000L;else->12000L} }.mapValues { it.value.value }
                     val values=ObdProtocol.derived(raw).toMutableMap()
+                    // Conservative ICE-only heuristic, not ignition detection. Never stop solely for zero RPM.
+                    val stationary=raw["speed"]==0.0 && raw["rpm"]==0.0
+                    val voltage=readings["voltage"]?.takeIf { at-it.at<=12000 }?.value
+                    val parked=powertrain=="ice" && stationary && voltage!=null && voltage in 9.0..12.6
+                    if(parked){
+                        val since=parkedSince?:at.also { parkedSince=it }
+                        if(at-since>=5*60*1000L){
+                            protection="Proteção OBD: veículo parado, RPM zero e tensão sem carga durante 5 minutos."
+                            return
+                        }
+                    }else parkedSince=null
                     // Derived values involving multiple PIDs need close timestamps, not old sensor readings.
                     fun coherent(vararg keys:String):Boolean {
                         val stamps=keys.map { readings[it]?.at?:return false }
@@ -305,10 +318,10 @@ class ObdService : Service() {
                 Thread.sleep(60)
             }
         } catch(e:Exception) {
-            if(alive())error=e.message?.take(180)?:e.javaClass.simpleName
+            if(alive()){if(lastGood>0L && e is IOException)protection="Proteção OBD: ligação interrompida. "+(e.message?.take(100)?:"") else error=e.message?.take(180)?:e.javaClass.simpleName}
         } finally {
             if(trip!=null&&!ObdTripJournal.complete(this,trip!!.envelope()))error="Não foi possível finalizar a viagem; checkpoint mantido"
-            if(ObdRuntime.valid(token))ObdRuntime.publish(token,ObdRuntime.status(if(error==null)"idle" else "error",identity,error?:"Ligação terminada"))
+            if(ObdRuntime.valid(token))ObdRuntime.publish(token,ObdRuntime.status(if(error!=null)"error" else if(protection!=null)"protected" else "idle",identity,error?:protection?:"Ligação terminada"))
         }
     }
 }

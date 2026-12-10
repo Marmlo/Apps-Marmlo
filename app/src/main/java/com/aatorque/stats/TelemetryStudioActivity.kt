@@ -94,7 +94,7 @@ class TelemetryStudioActivity : AppCompatActivity() {
             return
         }
         val state = runCatching { JSONObject(ObdRuntime.read(this)).optString("state") }.getOrDefault("")
-        if (state in setOf("connecting","connected")) return
+        if (state in setOf("connecting","connected") || automatic && state=="protected") return
         if (identity.isBlank() || identity.length > 300 || transport !in setOf("bluetooth","wifi")) return
         if (transport == "wifi" && (!ObdService.localIpv4(address) || port !in 1..65535)) { Toast.makeText(this,"IP local ou porta inválidos",Toast.LENGTH_SHORT).show();return }
         if (transport == "bluetooth" && !android.bluetooth.BluetoothAdapter.checkBluetoothAddress(address.uppercase())) return
