@@ -220,6 +220,7 @@ class ObdService : Service() {
             val fuelLevelPid=candidates.firstOrNull { it.key=="fuelLevel" }
             val rest=candidates.filterNot { it in fast || it.key=="fuelLevel" }
             var lastFuelLevelAttempt: Long?=null
+            var fuelLevelDetail="not-requested"
             val advertised=ObdProtocol.sensorKeys(supported)
             val readings=linkedMapOf<String,Reading>()
             val pidList=JSONArray(supported.sorted().map { "%02X".format(it) })
@@ -241,7 +242,9 @@ class ObdService : Service() {
                 for(pid in cycle){
                     if(!alive())break
                     if(pid.key=="fuelLevel")lastFuelLevelAttempt=SystemClock.elapsedRealtime()
-                    val value=ObdProtocol.decode(pid,elm.ask(ObdProtocol.command(pid.id)))
+                    val response=elm.ask(ObdProtocol.command(pid.id))
+                    val value=ObdProtocol.decode(pid,response)
+                    if(pid.key=="fuelLevel")fuelLevelDetail=if(value!=null)"valid" else if(ObdProtocol.frames(response,pid.id,pid.bytes).size>1)"conflicting-replies" else "no-valid-reply"
                     val at=SystemClock.elapsedRealtime()
                     if(value==null)readings.remove(pid.key)else{
                         val sample=Reading(value,at)
@@ -295,6 +298,7 @@ class ObdService : Service() {
                         .put("pids",pidList).put("sequence",++frameCount).put("timestamp",System.currentTimeMillis())
                         .put("recording",trip!=null).put("acceleratorPid",pedalPid?.let { "%02X".format(it) } ?: "")
                         .put("fuelLevelStatus",if(fuelLevelPid==null)"unsupported" else if(raw.containsKey("fuelLevel"))"available" else if(lastFuelLevelAttempt==null)"waiting" else "no-reading")
+                        .put("fuelLevelDetail",fuelLevelDetail)
                     ObdRuntime.publish(token,frame)
                 }
                 // Optional, read-only identification: one request between telemetry cycles,
@@ -320,7 +324,8 @@ class ObdService : Service() {
         } catch(e:Exception) {
             if(alive()){if(lastGood>0L && e is IOException)protection="Proteção OBD: ligação interrompida. "+(e.message?.take(100)?:"") else error=e.message?.take(180)?:e.javaClass.simpleName}
         } finally {
-            val reason=if(error!=null||protection!=null)"connection-lost" else "session-ended"
+            ObdRuntime.persistSessionDiagnostic(this,token)
+            val reason=if(error!=null)"connection-lost" else if(protection!=null)"protected" else "session-ended"
             if(trip!=null&&!ObdTripJournal.complete(this,trip!!.envelope(reason)))error="Não foi possível finalizar a viagem; checkpoint mantido"
             if(ObdRuntime.valid(token))ObdRuntime.publish(token,ObdRuntime.status(if(error!=null)"error" else if(protection!=null)"protected" else "idle",identity,error?:protection?:"Ligação terminada"))
         }
