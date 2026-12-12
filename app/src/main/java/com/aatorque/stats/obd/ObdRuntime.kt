@@ -81,7 +81,7 @@ object ObdTripJournal {
         val trip = envelope.optJSONObject("trip") ?: return false
         val id = trip.optString("id")
         if (!id.matches(Regex("[a-f0-9-]{36}"))) return false
-        trip.put("endReason","interrupted")
+        if(trip.optString("endReason") !in setOf("engine-off","session-ended","connection-lost"))trip.put("endReason","interrupted")
         val ok = write(AtomicFile(File(folder(c),"$id.json")),envelope)
         if (ok) active(c).delete()
         return ok
@@ -118,6 +118,7 @@ internal class ObdTrip(private val identity: String, private val powertrain: Str
     private var maxPower: Double?=null
     private val samples=ArrayDeque<JSONArray>()
     private var sampleAt=-5.0
+    private var sampleInterval=5.0
     fun sample(now: Long, dt: Double, values: Map<String,Double>) {
         end=maxOf(end,now)
         duration=maxOf(duration,(end-started)/1000.0,observed+dt)
@@ -137,28 +138,32 @@ internal class ObdTrip(private val identity: String, private val powertrain: Str
         values["coolant"]?.let { maxCoolant=maxOf(maxCoolant?:it,it) }
         values["power"]?.let { maxPower=maxOf(maxPower?:it,it) }
         val seconds=duration
-        if(seconds-sampleAt>=5) {
+        if(seconds-sampleAt>=sampleInterval) {
             sampleAt=seconds
             samples.add(JSONArray().put(seconds).put(speed?:JSONObject.NULL)
                 .put((if(powertrain=="bev") null else values["rpm"])?:JSONObject.NULL)
                 .put((if(powertrain=="bev") null else rate)?:JSONObject.NULL)
                 .put(JSONObject.NULL).put((if(powertrain!="bev") values["coolant"] else null)?:JSONObject.NULL))
-            if(samples.size>240)samples.removeFirst()
+            if(samples.size>240) {
+                // Decimate across the whole trip rather than deleting its beginning.
+                val keep=samples.toList().filterIndexed { index, _ -> index%2==0 }
+                samples.clear(); samples.addAll(keep); sampleInterval*=2
+            }
         }
     }
     fun metrics(): Map<String,Double> = buildMap {
-        if(observed>0) put("distance",distance)
+        if(observed>0) { put("distance",distance); put("tripSeconds",duration); put("tripMovingSeconds",moving); put("tripMaxSpeed",maxSpeed); if(duration>0)put("tripAvgSpeed",distance*3600/duration) }
         if(fuelSeconds>0) put("fuelUsed",fuel)
         if(fuelSeconds>0&&fuelDistance>.01)put("fuelAvg",fuel*100/fuelDistance)
     }
-    fun envelope(): JSONObject {
+    fun envelope(reason: String = "checkpoint"): JSONObject {
         val t=JSONObject().put("id",id).put("start",started).put("end",end)
             .put("seconds",duration).put("observedSeconds",observed)
             .put("distance",distance).put("movingSeconds",moving).put("maxSpeed",maxSpeed)
             .put("fuel",fuel).put("fuelSeconds",fuelSeconds).put("fuelDistance",fuelDistance)
             .put("rpmSum",rpmSum).put("rpmSeconds",rpmSeconds).put("maxCoolant",maxCoolant?:JSONObject.NULL)
             .put("maxPower",maxPower?:JSONObject.NULL).put("powertrain",powertrain)
-            .put("source","obd").put("endReason","interrupted").put("samplesV2",JSONArray(samples.toList()))
+            .put("source","obd").put("endReason",reason).put("samplesV2",JSONArray(samples.toList()))
         return JSONObject().put("identity",identity).put("trip",t)
     }
 }
