@@ -139,10 +139,15 @@ internal class StudioParking(private val context: Context) {
         // fresh speed data cannot be used to unlock the extended interface.
         return runCatching {
             val frame = JSONObject(ObdRuntime.read(context))
-            if (frame.optString("mode") != "real" || frame.optString("state") == "idle") true
-            else frame.optString("state") == "connected" &&
-                System.currentTimeMillis() - frame.optLong("timestamp") in 0L..3000L &&
-                frame.optJSONObject("values")?.optDouble("speed", Double.NaN) == 0.0
+            val state = frame.optString("state")
+            val fresh = System.currentTimeMillis() - frame.optLong("timestamp") in 0L..3000L
+            val speed = frame.optJSONObject("values")?.optDouble("speed", Double.NaN) ?: Double.NaN
+            if (frame.optString("mode") != "real") true
+            else if (fresh && speed.isFinite() && speed != 0.0) false
+            else if (state == "connected") fresh && speed == 0.0
+            // The host has already independently confirmed unrestricted driving status
+            // and parking brake. A stopped/protected OBD session is not a permanent lock.
+            else state in setOf("idle", "protected", "error")
         }.getOrDefault(false)
     }
 
