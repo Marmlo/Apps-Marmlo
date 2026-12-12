@@ -34,6 +34,14 @@ object ObdRuntime {
     @Synchronized fun publish(token: Long, value: JSONObject) {
         if (valid(token)) frame = value.toString()
     }
+    /** One re-arm per user foreground entry; never retry a protected session while parked in the background. */
+    @Synchronized fun rearmProtected(c: Context) {
+        val current = runCatching { JSONObject(read(c)) }.getOrNull() ?: return
+        if (reserved==null && current.optString("state")=="protected" &&
+            System.currentTimeMillis()-current.optLong("timestamp",System.currentTimeMillis())>=60000L) {
+            frame=status("idle","","Nova abertura da aplicação · ligação disponível").toString()
+        }
+    }
     @Synchronized fun selectReal(c: Context) {
         if(!prefs(c).getBoolean("real",false)){
             generation++
@@ -54,7 +62,7 @@ object ObdRuntime {
     }
     fun status(state: String, identity: String, message: String): JSONObject =
         JSONObject().put("mode","real").put("state",state).put("identity",identity)
-            .put("message",message).put("values",JSONObject()).put("supported",JSONArray())
+            .put("message",message).put("timestamp",System.currentTimeMillis()).put("values",JSONObject()).put("supported",JSONArray())
 }
 
 /** Durable outbox. The phone acknowledges a record only after saving it to its original vehicle. */
