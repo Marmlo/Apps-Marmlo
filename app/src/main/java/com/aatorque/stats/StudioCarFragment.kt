@@ -174,6 +174,7 @@ class StudioCarFragment : CarFragment() {
                 }, 8000)
             }
             view.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                StudioParking.recordViewport(right-left,bottom-top)
                 if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
                     view.evaluateJavascript("window.revlineProjectionRefresh && window.revlineProjectionRefresh()", null)
                     view.postInvalidateOnAnimation()
@@ -281,7 +282,7 @@ class StudioCarFragment : CarFragment() {
         fun readSnapshot(): String = StudioProjection.read(context)
 
         @JavascriptInterface
-        fun obdSnapshot(): String = ObdRuntime.read(context)
+        fun obdSnapshot(): String = StudioParking.mergeHostFuel(ObdRuntime.read(context))
 
         @JavascriptInterface
         fun obdActiveTrip(): String = if (parking.allowed()) com.aatorque.stats.obd.ObdTripJournal.current(context) else "{}"
