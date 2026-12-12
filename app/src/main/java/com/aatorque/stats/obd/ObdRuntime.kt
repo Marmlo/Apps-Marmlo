@@ -11,6 +11,7 @@ import java.util.UUID
 object ObdRuntime {
     @Volatile private var frame = ""
     @Volatile private var vehicleInfo = ""
+    @Volatile private var lastConnected = ""
     @Volatile private var generation = 0L
     private var reserved: Long? = null
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("obd_runtime", Context.MODE_PRIVATE)
@@ -19,7 +20,7 @@ object ObdRuntime {
         if(reserved!=null)return null
         generation++
         reserved=generation
-        vehicleInfo=""
+        vehicleInfo=""; lastConnected=""
         prefs(c).edit().putBoolean("real", true).commit()
         frame = status("connecting", identity, "A ligar ao adaptador").toString()
         return generation
@@ -32,7 +33,19 @@ object ObdRuntime {
     @Synchronized fun publishVehicleInfo(token: Long, info: JSONObject) { if(valid(token)) vehicleInfo=info.toString() }
     fun vehicleInfo(): String = vehicleInfo.ifEmpty { "{}" }
     @Synchronized fun publish(token: Long, value: JSONObject) {
-        if (valid(token)) frame = value.toString()
+        if (valid(token)) {
+            frame = value.toString()
+            if(value.optString("state")=="connected")lastConnected=frame
+        }
+    }
+    fun lastSessionDiagnostic(c: Context): JSONObject {
+        val current=lastConnected
+        if(current.isEmpty())return runCatching { JSONObject(prefs(c).getString("lastDiagnostic","{}") ?: "{}") }.getOrDefault(JSONObject())
+        val f=JSONObject(current)
+        return JSONObject().put("timestamp",f.optLong("timestamp")).put("pids",f.optJSONArray("pids")?:JSONArray()).put("supported",f.optJSONArray("supported")?:JSONArray()).put("fuelLevelStatus",f.optString("fuelLevelStatus")).put("fuelLevelDetail",f.optString("fuelLevelDetail")).put("acceleratorPid",f.optString("acceleratorPid"))
+    }
+    @Synchronized fun persistSessionDiagnostic(c: Context, token: Long) {
+        if(valid(token)&&lastConnected.isNotEmpty())prefs(c).edit().putString("lastDiagnostic",lastSessionDiagnostic(c).toString()).apply()
     }
     /** One re-arm per user foreground entry; never retry a protected session while parked in the background. */
     @Synchronized fun rearmProtected(c: Context) {
@@ -89,7 +102,7 @@ object ObdTripJournal {
         val trip = envelope.optJSONObject("trip") ?: return false
         val id = trip.optString("id")
         if (!id.matches(Regex("[a-f0-9-]{36}"))) return false
-        if(trip.optString("endReason") !in setOf("engine-off","session-ended","connection-lost"))trip.put("endReason","interrupted")
+        if(trip.optString("endReason") !in setOf("engine-off","session-ended","connection-lost","protected"))trip.put("endReason","interrupted")
         val ok = write(AtomicFile(File(folder(c),"$id.json")),envelope)
         if (ok) active(c).delete()
         return ok
