@@ -320,7 +320,8 @@ class ObdService : Service() {
         } catch(e:Exception) {
             if(alive()){if(lastGood>0L && e is IOException)protection="Proteção OBD: ligação interrompida. "+(e.message?.take(100)?:"") else error=e.message?.take(180)?:e.javaClass.simpleName}
         } finally {
-            if(trip!=null&&!ObdTripJournal.complete(this,trip!!.envelope()))error="Não foi possível finalizar a viagem; checkpoint mantido"
+            val reason=if(error!=null||protection!=null)"connection-lost" else "session-ended"
+            if(trip!=null&&!ObdTripJournal.complete(this,trip!!.envelope(reason)))error="Não foi possível finalizar a viagem; checkpoint mantido"
             if(ObdRuntime.valid(token))ObdRuntime.publish(token,ObdRuntime.status(if(error!=null)"error" else if(protection!=null)"protected" else "idle",identity,error?:protection?:"Ligação terminada"))
         }
     }
