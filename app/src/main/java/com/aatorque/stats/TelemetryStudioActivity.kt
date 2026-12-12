@@ -190,7 +190,7 @@ class TelemetryStudioActivity : AppCompatActivity() {
 
     private inner class StudioBridge {
         @JavascriptInterface
-        fun obdSnapshot(): String = ObdRuntime.read(this@TelemetryStudioActivity)
+        fun obdSnapshot(): String = StudioParking.mergeHostFuel(ObdRuntime.read(this@TelemetryStudioActivity))
 
         @JavascriptInterface
         fun obdVehicleInfo(): String = ObdRuntime.vehicleInfo()
@@ -370,7 +370,7 @@ class TelemetryStudioActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun diagnosticSummary(): String {
-            val f = runCatching { JSONObject(ObdRuntime.read(this@TelemetryStudioActivity)) }.getOrDefault(JSONObject())
+            val f = runCatching { JSONObject(StudioParking.mergeHostFuel(ObdRuntime.read(this@TelemetryStudioActivity))) }.getOrDefault(JSONObject())
             // No VIN, adapter address, location, trip history or raw logcat.
             return JSONObject().put("version", BuildConfig.VERSION_NAME)
                 .put("versionCode", BuildConfig.VERSION_CODE)
@@ -381,6 +381,8 @@ class TelemetryStudioActivity : AppCompatActivity() {
                 .put("pids", f.optJSONArray("pids") ?: JSONArray())
                 .put("fuelLevelStatus", f.optString("fuelLevelStatus", "unknown"))
                 .put("acceleratorPid", f.optString("acceleratorPid"))
+                .put("fuelLevelSource",f.optString("fuelLevelSource",if(f.optString("fuelLevelStatus")=="available")"obd" else "unavailable"))
+                .put("projection",StudioParking.diagnostics())
                 .put("recording", f.optBoolean("recording"))
                 .put("pendingTrips", runCatching { JSONArray(ObdTripJournal.list(this@TelemetryStudioActivity)).length() }.getOrDefault(-1))
                 .put("fullUiEnabled", StudioProjection.fullUiEnabled(this@TelemetryStudioActivity))
@@ -435,6 +437,7 @@ class TelemetryStudioActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        ObdRuntime.rearmProtected(this)
         if (::studio.isInitialized) {
             studio.onResume()
             studio.evaluateJavascript("window.revlinePhoneResume && window.revlinePhoneResume()", null)
