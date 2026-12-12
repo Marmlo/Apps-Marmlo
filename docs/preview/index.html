@@ -484,6 +484,80 @@ body:is([data-theme-id=current-tour],[data-theme-id=current-oem])[data-theme-bor
 .theme-card-visual[data-variant=current-oem] .theme-card-instrument{border-bottom:2px solid var(--accent)}
 .theme-card-visual[data-variant=current-tour] .theme-card-instrument{border-radius:14px;border:1px solid var(--secondary)}
 .theme-card-visual[data-variant=current-sport] .theme-card-instrument{border-left:3px solid var(--accent)}
+/* Compact Statistics: use the actual content width, not the phone's orientation. */
+#statsRoot{container-type:inline-size;min-width:0}
+#statsRoot .stats-head{margin:4px 0 8px;gap:8px}
+#statsRoot .stats-tabs{margin:6px 0;gap:4px}
+#statsRoot .stats-tabs button{min-width:0;padding:7px 5px}
+#statsRoot .stats-period{margin:8px 0;padding:9px}
+#statsRoot .stats-hero{margin:8px 0;padding:12px}
+#statsRoot .analytics-hero .hero-distance{font-size:clamp(26px,8cqw,42px);margin:4px 0}
+#statsRoot .analytics-highlights,#statsRoot .analytics-insights{gap:6px;margin-top:8px}
+#statsRoot .analytics-highlights{grid-template-columns:repeat(4,minmax(0,1fr))}
+#statsRoot .analytics-tile{padding:7px;gap:3px;border-radius:8px}
+#statsRoot .analytics-tile strong{font-size:clamp(12px,3.8cqw,19px);overflow-wrap:normal;word-break:normal}
+#statsRoot .analytics-tile .sub,#statsRoot .tile-detail{font-size:10px;line-height:1.25}
+#statsRoot .stats-chart-grid,#statsRoot .trip-telemetry{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0;align-items:stretch}
+#statsRoot .companion-charts{display:contents}
+#statsRoot .stats-chart-grid .trend-panel{margin:0;padding:7px;min-width:0;border-radius:10px;display:flex;flex-direction:column;gap:4px}
+#statsRoot .stats-chart-grid .trend-panel .field{margin:0;gap:2px}
+#statsRoot .stats-chart-grid .trend-panel .field label{font-size:10px}
+#statsRoot .stats-chart-grid .trend-panel select{width:100%;min-width:0;padding:5px;font-size:12px;min-height:44px}
+#statsRoot .analytics-chart{margin:0;padding:7px;min-width:0;border-radius:10px;display:flex;flex-direction:column;justify-content:flex-start;gap:4px}
+#statsRoot .trend-panel .analytics-chart{padding:0;border:0}
+#statsRoot .analytics-chart-head{gap:3px;flex-wrap:wrap;min-height:26px;align-content:center}
+#statsRoot .analytics-chart-head strong{font-size:12px;line-height:1.2}
+#statsRoot .analytics-chart-head .sub{font-size:10px}
+#statsRoot .analytics-chart svg{max-height:142px;width:100%;height:auto;overflow:hidden}
+#statsRoot .graph-gap-key{font-size:10px;color:var(--app-muted);line-height:1.2}
+#statsRoot .graph-inspect{margin:0;gap:4px;flex-wrap:wrap}
+#statsRoot .graph-inspect strong{font-size:12px}
+#statsRoot .graph-inspect .sub{font-size:10px}
+#statsRoot .graph-scrub{width:100%;margin:0;min-height:32px}
+#statsRoot .trip-telemetry .stats-chart:first-child{grid-column:auto}
+#statsRoot .analytics-section{margin:12px 0 5px;font-size:14px}
+#statsRoot .history-heading{margin:10px 0 5px}
+#statsRoot .trip-list{margin:6px 0}
+#statsRoot .trip-day{margin:9px 0 5px;font-size:12px}
+#statsRoot .trip-group{gap:6px}
+#statsRoot .trip-card{padding:9px;gap:4px;border-radius:10px}
+#statsRoot .trip-card-title{gap:4px;flex-wrap:wrap}
+#statsRoot .trip-card-title strong{font-size:19px}
+#statsRoot .trip-card-meta{font-size:11px;line-height:1.3}
+#statsRoot .trip-route{position:relative;display:grid;gap:7px;min-width:0;padding:5px 0}
+#statsRoot .route-stop{position:relative;display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:6px;align-items:center}
+#statsRoot .route-stop-content{display:grid;gap:2px;min-width:0}
+#statsRoot .route-stop:first-child:after{content:'';position:absolute;left:4px;top:calc(50% + 6px);height:calc(100% - 5px);border-left:1px dashed var(--app-muted);opacity:.6}
+#statsRoot .route-dot{width:8px;height:8px;border:1px solid var(--accent);border-radius:50%;background:var(--app-panel);z-index:1}
+#statsRoot .route-stop.end .route-dot{border-radius:2px;background:var(--accent)}
+#statsRoot .route-label{font-size:10px;color:var(--app-muted)}
+#statsRoot .route-place{font-size:12px;font-weight:600;overflow-wrap:anywhere;line-height:1.25}
+#statsRoot .route-time{font-size:11px;color:var(--app-muted);font-variant-numeric:tabular-nums}
+#statsRoot .trip-detail-head{justify-content:flex-start;flex-wrap:wrap}
+#statsRoot .trip-detail-title{flex:1;min-width:0}
+#statsRoot .trip-back{font-size:24px;padding:2px 10px;min-height:44px}
+#statsRoot .trip-state{font-size:11px;color:var(--accent);font-weight:650}
+#statsRoot .trip-overview{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+#statsRoot .trip-overview .analytics-hero{margin:0}
+#statsRoot .trip-route-panel,#statsRoot .trip-detail-context{min-width:0;background:var(--app-panel);border:1px solid var(--app-line);border-radius:10px;padding:9px}
+#statsRoot .trip-map-slot{margin-top:7px;min-height:84px;display:grid;align-content:center;justify-items:center;gap:4px;border:1px dashed var(--app-line);border-radius:7px;text-align:center;padding:8px;background:repeating-linear-gradient(135deg,transparent 0 10px,color-mix(in srgb,var(--app-muted) 5%,transparent) 10px 11px)}
+#statsRoot .trip-map-slot strong{font-size:12px}
+#statsRoot .trip-map-slot .sub{font-size:11px}
+#statsRoot .mc-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0}
+#statsRoot .mc-stat{min-width:0;padding:9px}
+@container (min-width:580px){
+ #statsRoot .stats-chart-grid,#statsRoot .trip-telemetry{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #statsRoot .trip-overview{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+ #statsRoot .trip-overview .analytics-highlights{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #statsRoot .trip-list.compact .trip-group,#statsRoot .mc-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container (max-width:390px){
+ #statsRoot .analytics-highlights{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #statsRoot .trip-list.compact .trip-group{grid-template-columns:1fr}
+}
+@container (max-width:275px){
+ #statsRoot .stats-chart-grid,#statsRoot .trip-telemetry,#statsRoot .mc-grid{grid-template-columns:1fr}
+}
 </style></head>
 <body><main><header><div class="revline-brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" aria-hidden="true"><rect width="108" height="108" rx="18" fill="#10151B"/><path d="M28 65 A29 29 0 1 1 80 65" fill="none" stroke="#33434A" stroke-width="6" stroke-linecap="round"/><path d="M28 65 A29 29 0 0 1 67 27" fill="none" stroke="#66E5B6" stroke-width="6" stroke-linecap="round"/><path d="M48 58 L75 35 L59 66 Q54 72 48 66 Q44 62 48 58Z" fill="#F4F7F9"/><path d="M33 77H75L70 83H28Z" fill="#66E5B6"/></svg><div><h1>REVLINE</h1><p class="sub">Mobile Studio · v0.19.9</p></div></div><div><div class="status">● SIMULATION</div><div id="saved" class="sub" role="status">Local storage</div></div></header>
 <nav class="nav" aria-label="Navegação principal"><button data-view="dash">◴<span>Dashboards</span></button><button data-view="mycar"><svg viewBox="0 0 24 24"><path d="M3 16v-5l3-6h12l3 6v5H3zm0 0v3m18-3v3M3 11h18M6 14h2m8 0h2"/></svg><span>My Car</span></button><button data-view="stats"><svg viewBox="0 0 24 24"><path d="M4 20V4m0 16h16M8 16v-5m5 5V7m5 9V3"/></svg><span>Statistics</span></button><button data-view="settings">⚙<span>Settings</span></button></nav>
@@ -1679,7 +1753,7 @@ function graphCard(title,unit,points,kind='line',selected=-1,onSelect=null){
  const good=points.filter(p=>Number.isFinite(p.value));if(!points.length)points=[{label:'—',full:'Sem dados',value:null}];const gaps=missingChartRuns(points);
  const W=320,H=132,L=35,R=9,T=10,B=25,ww=W-L-R,hh=H-T-B,lo=Math.min(0,...good.map(p=>p.value)),hi=Math.max(1,...good.map(p=>p.value))*1.07,y=v=>T+hh*(hi-v)/(hi-lo),timed=points.length>1&&points.every(p=>Number.isFinite(p.time)),span=timed?Math.max(1,points.at(-1).time-points[0].time):1,x=i=>timed?L+ww*(points[i].time-points[0].time)/span:L+ww*(i+.5)/points.length,base=y(0);
  let s='';for(let j=0;j<=3;j++){const v=lo+(hi-lo)*j/3,yy=y(v);s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+yy+'" y2="'+yy+'" stroke="currentColor" opacity=".10"/><text x="'+(L-5)+'" y="'+(yy+3)+'" text-anchor="end" fill="currentColor" opacity=".75" font-size="9">'+svgEscape(Number(v.toFixed(1)))+'</text>'}
- for(const [a,b] of gaps){const left=a===0?L:(x(a-1)+x(a))/2,right=b===points.length-1?W-R:(x(b)+x(b+1))/2;const yy=T+hh*.88;s+='<rect x="'+left+'" y="'+T+'" width="'+Math.max(0,right-left)+'" height="'+hh+'" fill="currentColor" opacity=".035"><title>Sem dados registados</title></rect><path d="M'+left+' '+yy+' H'+right+'" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 4" opacity=".65" fill="none"/>'}let path='',segments=[],run=[];points.forEach((p,i)=>{if(Number.isFinite(p.value)){const xx=x(i),yy=y(p.value);if(kind==='bar'){const w=Math.min(28,ww/points.length*.7);s+='<rect x="'+(xx-w/2)+'" y="'+Math.min(base,yy)+'" width="'+w+'" height="'+Math.max(.5,Math.abs(base-yy))+'" rx="2" fill="var(--accent)" opacity="'+(selected===i?1:.72)+'"><title>'+svgEscape(p.full+': '+graphNumber(p.value,unit))+'</title></rect>'}else{run.push([xx,yy]);path+=(run.length===1?'M':' L')+xx+' '+yy}}else if(run.length){segments.push(run);run=[]}});if(run.length)segments.push(run);
+ for(const [a,b] of gaps){const left=a===0?L:timed?x(a-1):(x(a-1)+x(a))/2,right=b===points.length-1?W-R:timed?x(b+1):(x(b)+x(b+1))/2;const yy=T+hh*.88;s+='<rect x="'+left+'" y="'+T+'" width="'+Math.max(0,right-left)+'" height="'+hh+'" fill="currentColor" opacity=".035"><title>Sem dados registados</title></rect><path d="M'+left+' '+yy+' H'+right+'" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 4" opacity=".65" fill="none"/>'}let path='',segments=[],run=[];points.forEach((p,i)=>{if(Number.isFinite(p.value)){const xx=x(i),yy=y(p.value);if(kind==='bar'){const w=Math.min(28,ww/points.length*.7);s+='<rect x="'+(xx-w/2)+'" y="'+Math.min(base,yy)+'" width="'+w+'" height="'+Math.max(.5,Math.abs(base-yy))+'" rx="2" fill="var(--accent)" opacity="'+(selected===i?1:.72)+'"><title>'+svgEscape(p.full+': '+graphNumber(p.value,unit))+'</title></rect>'}else{run.push([xx,yy]);path+=(run.length===1?'M':' L')+xx+' '+yy}}else if(run.length){segments.push(run);run=[]}});if(run.length)segments.push(run);
  if(kind==='line'){for(const seg of segments)if(seg.length>1)s+='<path d="M'+seg[0][0]+' '+base+' L'+seg.map(a=>a.join(' ')).join(' L')+' L'+seg.at(-1)[0]+' '+base+' Z" fill="var(--accent)" opacity=".10"/>';s+='<path d="'+path+'" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>';points.forEach((p,i)=>{if(Number.isFinite(p.value))s+='<circle cx="'+x(i)+'" cy="'+y(p.value)+'" r="'+(i===selected?4:points.length>80?1.2:2.5)+'" fill="var(--accent)"><title>'+svgEscape(p.full+': '+graphNumber(p.value,unit))+'</title></circle>'})}
  if(selected>=0&&points[selected])s+='<line x1="'+x(selected)+'" x2="'+x(selected)+'" y1="'+T+'" y2="'+(H-B)+'" stroke="var(--accent)" stroke-dasharray="3 4" opacity=".7"/>';
  const indices=[...new Set(Array.from({length:Math.min(5,points.length)},(_,i)=>Math.round(i*(points.length-1)/Math.max(1,Math.min(5,points.length)-1))))];for(const i of indices){const xx=Math.min(W-20,Math.max(L+9,x(i)));s+='<text x="'+xx+'" y="'+(H-8)+'" text-anchor="middle" fill="currentColor" opacity=".8" font-size="9">'+svgEscape(points[i].label)+'</text>'}
