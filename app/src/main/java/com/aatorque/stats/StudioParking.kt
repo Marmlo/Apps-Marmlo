@@ -12,6 +12,31 @@ import org.json.JSONObject
 
 /** Trust host restrictions and parking brake, never OBD zero speed alone. */
 internal class StudioParking(private val context: Context) {
+    companion object {
+        @Volatile private var hostFuel = ""
+        @Volatile private var lastParking = "{}"
+        @Volatile private var viewport = ""
+        fun recordViewport(width: Int, height: Int) { if (width > 0 && height > 0) viewport = "${width}x${height}" }
+        fun diagnostics(): JSONObject = JSONObject().put("parking",runCatching { JSONObject(lastParking) }.getOrDefault(JSONObject())).put("viewport",viewport)
+        fun mergeHostFuel(raw: String): String = runCatching {
+            val frame = JSONObject(raw)
+            val fuel = JSONObject(hostFuel.ifEmpty { "{}" })
+            val values = frame.optJSONObject("values")
+            val level = fuel.optDouble("level", Double.NaN)
+            if (frame.optString("mode") == "real" && frame.optString("state") == "connected" &&
+                fuel.optString("identity").isNotEmpty() && fuel.optString("identity") == frame.optString("identity") &&
+                System.currentTimeMillis() - fuel.optLong("timestamp") in 0L..30000L &&
+                values != null && !values.has("fuelLevel") && level.isFinite() && level in 0.0..100.0) {
+                values.put("fuelLevel",level)
+                val supported = frame.optJSONArray("supported")
+                if (supported != null && (0 until supported.length()).none { supported.optString(it) == "fuelLevel" }) supported.put("fuelLevel")
+                frame.put("fuelLevelStatus","host-available").put("fuelLevelSource","android-auto")
+            }
+            frame.toString()
+        }.getOrDefault(raw)
+    }
+    private var lastFuelRefresh = 0L
+    private var fuelSensorType: Int? = null
     @Volatile private var car: Car? = null
     @Volatile private var manager: CarSensorManager? = null
     @Volatile private var active = false
@@ -26,7 +51,7 @@ internal class StudioParking(private val context: Context) {
     private var failedRefreshes = 0
 
     private val listener = CarSensorManager.OnSensorChangedListener { source, event ->
-        if (active && source === manager) update(event)
+        if (active && source === manager) { if (event.sensorType == fuelSensorType) updateFuel(event) else update(event) }
     }
 
     private fun update(event: CarSensorEvent) {
@@ -36,6 +61,21 @@ internal class StudioParking(private val context: Context) {
                 CarSensorManager.SENSOR_TYPE_PARKING_BRAKE -> { brakeApplied = event.parkingBrakeData.isEngaged; brakeKnown = true }
             }
         } catch (_: Exception) { drivingAllowed = false; brakeApplied = false; drivingKnown = false; brakeKnown = false }
+    }
+
+    // Optional legacy host energy data. Probe the actual SDK at runtime; failure
+    // must not alter parking restrictions or the OBD session.
+    private fun updateFuel(event: CarSensorEvent) {
+        runCatching {
+            val methods = event.javaClass.methods.filter { it.name == "getFuelLevelData" }
+            val getter = methods.firstOrNull { it.parameterCount == 0 } ?: methods.firstOrNull { it.parameterCount == 1 } ?: return@runCatching
+            val data = if (getter.parameterCount == 0) getter.invoke(event) else getter.invoke(event, null)
+            val level = (data?.javaClass?.getField("level")?.get(data) as? Number)?.toDouble() ?: return@runCatching
+            if (!level.isFinite() || level !in 0.0..100.0) { hostFuel = ""; return@runCatching }
+            val frame = JSONObject(ObdRuntime.read(context))
+            if (frame.optString("state") != "connected" || frame.optString("identity").isEmpty()) { hostFuel = ""; return@runCatching }
+            hostFuel = JSONObject().put("level",level).put("identity",frame.optString("identity")).put("timestamp",System.currentTimeMillis()).toString()
+        }
     }
 
     private val callback = object : CarConnectionCallback() {
@@ -56,6 +96,11 @@ internal class StudioParking(private val context: Context) {
                     }
                 }
                 connected = true
+                fuelSensorType = runCatching { CarSensorManager::class.java.getField("SENSOR_TYPE_FUEL_LEVEL").getInt(null) }.getOrNull()
+                fuelSensorType?.let { type -> runCatching {
+                    m.addListener(listener,type,CarSensorManager.SENSOR_RATE_NORMAL)
+                    m.getLatestSensorEvent(type)?.let(::updateFuel)
+                } }
             } catch (e: Exception) {
                 connected = false
                 Timber.w(e, "Revline: parking sensors unavailable")
@@ -63,7 +108,7 @@ internal class StudioParking(private val context: Context) {
         }
         override fun onDisconnected(source: Car) {
             if (source !== car) return
-            connected = false; drivingAllowed = false; brakeApplied = false; drivingKnown = false; brakeKnown = false; manager = null
+            connected = false; drivingAllowed = false; brakeApplied = false; drivingKnown = false; brakeKnown = false; manager = null; hostFuel = ""
         }
     }
 
@@ -77,6 +122,7 @@ internal class StudioParking(private val context: Context) {
     private fun connect() {
         lastConnectAttempt = android.os.SystemClock.elapsedRealtime()
         connected = false; drivingAllowed = false; brakeApplied = false; drivingKnown = false; brakeKnown = false
+        hostFuel = ""; fuelSensorType = null
         val previous = car
         car = null; manager = null
         runCatching { previous?.disconnect() }
@@ -120,6 +166,10 @@ internal class StudioParking(private val context: Context) {
                 drivingKnown = false; brakeKnown = false; drivingAllowed = false; brakeApplied = false
             }
         }
+        if (now - lastFuelRefresh >= 10000L) {
+            lastFuelRefresh = now
+            fuelSensorType?.let { type -> runCatching { m.getLatestSensorEvent(type)?.let(::updateFuel) } }
+        }
         // Missing host information never unlocks Studio. Re-establish the subscription
         // after repeated failures without restarting the WebView or OBD session.
         failedRefreshes = if (failed) failedRefreshes + 1 else 0
@@ -128,6 +178,7 @@ internal class StudioParking(private val context: Context) {
 
     fun stop() {
         active = false; connected = false; drivingAllowed = false; brakeApplied = false; drivingKnown = false; brakeKnown = false
+        hostFuel = ""; lastParking = "{}"; fuelSensorType = null
         val old = car
         car = null; manager = null
         runCatching { old?.disconnect() }
@@ -156,6 +207,7 @@ internal class StudioParking(private val context: Context) {
             .put("drivingKnown", drivingKnown).put("brakeKnown", brakeKnown)
             .put("unrestricted", drivingAllowed).put("brake", brakeApplied)
             .put("parked", allowed()).toString()
+        lastParking = result
         if (result != lastStatus) {
             lastStatus = result
             Timber.i("Revline: parking state %s", result)
