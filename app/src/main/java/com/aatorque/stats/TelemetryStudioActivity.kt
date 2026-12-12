@@ -383,6 +383,7 @@ class TelemetryStudioActivity : AppCompatActivity() {
                 .put("acceleratorPid", f.optString("acceleratorPid"))
                 .put("fuelLevelSource",f.optString("fuelLevelSource",if(f.optString("fuelLevelStatus")=="available")"obd" else "unavailable"))
                 .put("projection",StudioParking.diagnostics())
+                .put("lastSession",ObdRuntime.lastSessionDiagnostic(this@TelemetryStudioActivity))
                 .put("recording", f.optBoolean("recording"))
                 .put("pendingTrips", runCatching { JSONArray(ObdTripJournal.list(this@TelemetryStudioActivity)).length() }.getOrDefault(-1))
                 .put("fullUiEnabled", StudioProjection.fullUiEnabled(this@TelemetryStudioActivity))
