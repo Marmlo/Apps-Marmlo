@@ -324,3 +324,6 @@ The projected WebView now uses a software layer from creation instead of waiting
 - Individual trip views now have only Dashboard and Details. Dashboard contains a compact overview, departure/destination slots, a map-ready placeholder and all telemetry charts. Details contains timestamps and complete metrics. Location fields are UI placeholders only: no GPS acquisition, routing, geocoding, third-party maps or new location data stored; historical saves and telemetry schema unchanged. Existing Android Auto parking gate remains intact.
 - Periodic real-session refresh preserves the current scroll position; active input focus is respected. Simulated trip updates cannot overwrite the real history view.
 - 269 JS logic assertions and 28 lightweight graph DOM smoke cases passed. No device/browser pixel-level validation; native build pending. VersionCode 2440, visible Studio v0.19.9.
+
+### Statistics gap correction (v0.19.9)
+Line graphs connect the last observed value to the next observed value with a dashed segment across missing periods. No extrapolation at either end, no synthetic observations, no dashed placeholders for bar charts. Missing bars remain blank. 273 logic assertions and 28 graph DOM smoke cases passed. Android versionCode 2450; device rendering and compilation not yet verified.
