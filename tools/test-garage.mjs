@@ -14,9 +14,19 @@ for(const f of [new ArrayBuffer(4), fixture({asset:{version:'1.0'}}),fixture({as
 const code=[
  extract('const defs=','let saveStoreBlocked='),
  extract('function projectionConfig(','function publishProjection('),
- `const id='a'.repeat(32),model={id,name:'Car.glb',size:1024,yaw:90};const c=normalize(fresh());c.car={...c.car,model3d:model,mediaMode:'3d'};
+ extract('function editClone(','function projectionStatus('),
+ `const id='a'.repeat(32),pose={theta:.9,phi:1.24,zoom:.8,target:[.25,0,-.15]},model={id,name:'Car.glb',size:1024,yaw:90,pose};const c=normalize(fresh());c.car={...c.car,model3d:model,mediaMode:'3d'};
  let count=0;const ok=(v,m)=>{if(!v)throw Error(m);count++};
  const restored=normalize(JSON.parse(JSON.stringify(c)));ok(restored.car.model3d.id===id&&restored.car.mediaMode==='3d'&&restored.car.model3d.yaw===90,'persist metadata not bytes');
+ ok(editEqual(restored.car.model3d.pose,pose),'view pose survives normalization and backup');
+ ok(cleanGaragePose({...pose,zoom:9})===null&&cleanGaragePose({...pose,target:[9,0,0]})===null,'unbounded view rejected');
+ const base=projectionEditState(c),changed=editClone(base);changed.garageView.pose.zoom=1.3;
+ const patch=buildProjectionChanges(base,changed,true);ok(patch.length===1&&patch[0].field==='garageView','parked edit syncs camera only');
+ ok(buildProjectionChanges(base,changed,false).length===0,'normal projection cannot change model view');
+ ok(editEqual(applyProjectionChanges(base,patch),changed),'valid camera patch applied');
+ ok(applyProjectionChanges(base,[{...patch[0],after:{...patch[0].after,id:'b'.repeat(32)}}])===null,'cannot replace model via projection patch');
+ ok(applyProjectionChanges(base,[{...patch[0],after:{...patch[0].after,pose:{...pose,phi:4}}}])===null,'malformed camera patch rejected');
+ ok(applyGarageView(c.car,changed.garageView).model3d.size===1024&&applyGarageView(c.car,changed.garageView).model3d.pose.zoom===1.3,'pose only changes model metadata');
  for(const bad of [{...model,id:'../../example'},{...model,size:104857601},{...model,size:0}])ok(cleanModelRef(bad)===null,'unsafe model invalid');
  ok(cleanModelRef({...model,yaw:500}).yaw===0,'sanitize rotation');
  ok(!('model3d' in projectionConfig(c,false).car),'no model in normal projection');
@@ -27,4 +37,6 @@ const code=[
 n+=new Function(code.join('\n'))();
 for(const id of ['garageStage','garageCanvas','garageOrbitControls','chooseModel','removeModel','garagePicker','garagePhotoTab','garageModelTab','garageSource','carSpecs','carDetails'])check(html.includes('id="'+id+'"'),'garage UI '+id);
 check(js.includes("if(next!=='mycar'){stopGarageViewer()"),'3D resources released when leaving view');
+check(html.includes('id="garageEditToggle"')&&js.includes('garageViewer?.setEditing(active)'),'explicit edit lock');
+check(html.includes('grid-area:garage')&&html.includes('body:not(.car-expanded)[data-view=mycar]{height:100dvh;min-height:0;overflow:hidden'),'single screen no page scrolling');
 console.log(n+' garage GLB and metadata assertions passed');

@@ -189,7 +189,7 @@ class TelemetryStudioActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 studio.evaluateJavascript(
-                    "(function(){if(typeof window.revlineSettingsBack==='function'&&window.revlineSettingsBack())return true;if(typeof selectedTripId!=='undefined'&&selectedTripId){selectedTripId=null;drawMyCar();return true}if(typeof detailMode!=='undefined'&&detailMode){closeOverlay();return true}if(typeof view!=='undefined'&&view!=='dash'){show('dash');return true}return false})()"
+                    "(function(){if(typeof window.revlineGarageBack==='function'&&window.revlineGarageBack())return true;if(typeof window.revlineSettingsBack==='function'&&window.revlineSettingsBack())return true;if(typeof selectedTripId!=='undefined'&&selectedTripId){selectedTripId=null;drawMyCar();return true}if(typeof detailMode!=='undefined'&&detailMode){closeOverlay();return true}if(typeof view!=='undefined'&&view!=='dash'){show('dash');return true}return false})()"
                 ) { handled -> if (handled != "true") finish() }
             }
         })

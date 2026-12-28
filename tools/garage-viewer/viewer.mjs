@@ -43,15 +43,20 @@ export class GarageViewer {
     for(const [color,intensity,pos] of [[0xffffff,3.8,[4,6,3]],[0xb7d8ff,1.6,[-4,3,-2]],[0xffe6ce,1.1,[0,3,-5]]]){
       const light=new THREE.DirectionalLight(color,intensity);light.position.set(...pos);this.scene.add(light);
     }
-    this.controls=new OrbitControls(this.camera,canvas);this.controls.enablePan=false;this.controls.enableDamping=false;
-    this.controls.minDistance=2;this.controls.maxDistance=10;this.controls.minPolarAngle=.25;this.controls.maxPolarAngle=Math.PI*.49;
+    this.controls=new OrbitControls(this.camera,canvas);this.controls.enablePan=true;this.controls.enableDamping=false;
+    this.baseDistance=5.1;this.controls.minDistance=this.baseDistance*.42;this.controls.maxDistance=this.baseDistance*2.5;
+    this.controls.minPolarAngle=.25;this.controls.maxPolarAngle=Math.PI*.49;this.controls.maxTargetRadius=2.8;
+    this.controls.enabled=false;
     this.draw=()=>{if(!this.closed && this.host.clientWidth && this.host.clientHeight)this.renderer.render(this.scene,this.camera)};
     this.controls.addEventListener('change',this.draw);
-    this.resize=()=>{if(this.closed)return;const w=this.host.clientWidth,h=this.host.clientHeight;if(!w||!h)return;this.camera.aspect=w/h;this.camera.updateProjectionMatrix();this.renderer.setSize(w,h,false);this.draw()};
+    this.resize=()=>{if(this.closed)return;const w=this.host.clientWidth,h=this.host.clientHeight;if(!w||!h)return;
+      const pose=this.getPose();this.camera.aspect=w/h;this.baseDistance=5.1/Math.max(.63,Math.min(1.25,this.camera.aspect));
+      this.controls.minDistance=this.baseDistance*.42;this.controls.maxDistance=this.baseDistance*2.5;
+      this.camera.updateProjectionMatrix();this.renderer.setSize(w,h,false);this.setPose(pose);this.draw()};
     this.observer=new ResizeObserver(this.resize);this.observer.observe(host);
-    this.reset();
+    this.reset();this.setEditing(false);
   }
-  async load(url,yaw=0){
+  async load(url,yaw=0,pose=null){
     // Local private URL supplied by the UI. No external URL can reach the renderer.
     if(!/^models\/[a-f0-9]{32}\.glb$/.test(url))throw Error('Referência 3D inválida.');
     const response=await fetch(url,{signal:this.abort.signal,cache:'no-store'});
@@ -63,16 +68,29 @@ export class GarageViewer {
     const box=new THREE.Box3().setFromObject(gltf.scene),dims=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),span=Math.max(dims.x,dims.y,dims.z);
     if(!Number.isFinite(span)||span<=0||![center.x,center.y,center.z].every(Number.isFinite)){release(gltf.scene);throw Error('O modelo não contém geometria válida.')}
     this.pivot=new THREE.Group();const inner=new THREE.Group();inner.position.copy(center).multiplyScalar(-1);inner.add(gltf.scene);this.pivot.add(inner);this.pivot.scale.setScalar(3.2/span);this.scene.add(this.pivot);
-    this.setYaw(yaw);this.reset();this.resize();
+    this.setYaw(yaw);this.resize();this.setPose(pose);
   }
   setYaw(degrees){if(this.pivot){this.pivot.rotation.y=THREE.MathUtils.degToRad(degrees);this.draw()}}
-  reset(){
-    const aspect=this.host.clientWidth/Math.max(1,this.host.clientHeight);
-    const distance=aspect<1?5.9/Math.max(.7,aspect):5.9;
-    this.controls.target.set(0,0,0);this.camera.position.set(distance*.69,distance*.36,distance*.65);
+  setEditing(enabled){
+    this.controls.enabled=!!enabled;
+    this.renderer.domElement.style.pointerEvents=enabled?'auto':'none';
+    this.renderer.domElement.style.touchAction=enabled?'none':'auto';
+  }
+  getPose(){
+    const spherical=new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
+    const round=n=>Math.round(n*10000)/10000;
+    return {theta:round(spherical.theta),phi:round(spherical.phi),zoom:round(spherical.radius/this.baseDistance),target:this.controls.target.toArray().map(round)}
+  }
+  setPose(pose){
+    const p=pose||{theta:.85,phi:1.24,zoom:1,target:[0,0,0]};
+    this.controls.target.fromArray(p.target);
+    this.camera.position.copy(new THREE.Vector3().setFromSphericalCoords(this.baseDistance*p.zoom,p.phi,p.theta)).add(this.controls.target);
     this.controls.update();this.draw();
   }
-  orbit(delta){const offset=this.camera.position.clone().sub(this.controls.target);offset.applyAxisAngle(new THREE.Vector3(0,1,0),delta);this.camera.position.copy(this.controls.target).add(offset);this.controls.update();this.draw()}
+  reset(){this.setPose(null)}
+  orbit(delta){if(!this.controls.enabled)return;const offset=this.camera.position.clone().sub(this.controls.target);offset.applyAxisAngle(new THREE.Vector3(0,1,0),delta);this.camera.position.copy(this.controls.target).add(offset);this.controls.update();this.draw()}
+  zoomBy(factor){if(!this.controls.enabled)return;const pose=this.getPose();pose.zoom=THREE.MathUtils.clamp(pose.zoom*factor,.42,2.5);this.setPose(pose)}
+  panBy(x,y){if(!this.controls.enabled)return;const r=new THREE.Vector3(1,0,0).applyQuaternion(this.camera.quaternion),u=new THREE.Vector3(0,1,0).applyQuaternion(this.camera.quaternion),target=this.controls.target.clone().addScaledVector(r,x).addScaledVector(u,y).clampLength(0,2.8),delta=target.clone().sub(this.controls.target);this.controls.target.copy(target);this.camera.position.add(delta);this.controls.update();this.draw()}
   dispose(){
     if(this.closed)return;this.closed=true;this.abort.abort();this.observer.disconnect();this.controls.dispose();
     if(this.pivot)release(this.pivot);this.environment.dispose();this.renderer.dispose();this.renderer.forceContextLoss();this.renderer.domElement.remove();

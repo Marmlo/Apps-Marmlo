@@ -52,13 +52,21 @@ object StudioEditQueue {
             val change=changes.getJSONObject(i)
             val field=change.getString("field")
             require(change.has("before")&&change.has("after"))
-            require(field=="active" || full && field in setOf("pages","ui","layout"))
+            require(field=="active" || full && field in setOf("pages","ui","layout","garageView"))
             if(field=="active"){
                 require(change.get("before") is String && change.get("after") is String)
             }else if(field=="pages"){
                 require(change.get("before") is JSONArray && change.get("after") is JSONArray)
             }else{
                 require(change.get("before") is JSONObject && change.get("after") is JSONObject)
+                if(field=="garageView"){
+                    val before=change.getJSONObject("before")
+                    val after=change.getJSONObject("after")
+                    val modelId=before.getString("id")
+                    require(modelId.matches(Regex("[a-f0-9]{32}")) && modelId==after.getString("id"))
+                    require(before.getInt("yaw") in setOf(0,90,180,270) && after.getInt("yaw") in setOf(0,90,180,270))
+                    // Only the camera pose of the existing model, never a new file or vehicle fields.
+                }
                 if(field=="layout"){
                     require(change.getString("page").matches(Regex("[a-zA-Z0-9_-]{1,81}")))
                     require(change.getString("format") in setOf("standard","wide","portrait"))
