@@ -7,6 +7,17 @@ public class ObdProtocolTest {
     static ObdProtocol.Pid pid(int id){return ObdProtocol.PIDS.stream().filter(p->p.id==id).findFirst().orElseThrow();}
     static void value(int id,String raw,double expected){Double v=ObdProtocol.decode(pid(id),raw);check(v!=null&&Math.abs(v-expected)<1e-8,"PID "+Integer.toHexString(id));}
     public static void main(String[] args){
+        value(0x01,"41010007E100",0);
+        value(0x01,"41018307E100",131);
+        for (String bad : Arrays.asList("NO DATA","410100","41010007E100\r41018307E100"))
+            check(ObdProtocol.decode(pid(0x01),bad)==null,"invalid/conflicting monitor status");
+        for (int a : new int[]{0,3,128,131,255}){
+            Map<String,Double> result=ObdProtocol.derived(Map.of("monitorStatus",(double)a));
+            check(result.get("milStatus")==((a&128)!=0?1.0:0.0)&&result.get("dtcCount")== (double)(a&127)&&!result.containsKey("monitorStatus"),"MIL and DTC count");
+        }
+        check(!ObdProtocol.derived(Map.of()).containsKey("milStatus"),"missing PID01 not fake off");
+        check(!ObdProtocol.derived(Map.of("monitorStatus",256.0)).containsKey("dtcCount"),"invalid status byte");
+        check(ObdProtocol.sensorKeys(Set.of(1)).equals(Set.of("milStatus","dtcCount")),"advertised monitor instruments");
         value(0x0C,"010C\rSEARCHING...\r41 0C 1A F8\r>",1726);
         value(0x0D,"410D50>",80);
         value(0x04,"41 04 FF",100);

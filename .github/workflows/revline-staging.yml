@@ -37,9 +37,10 @@ jobs:
       - name: Validate OBD pedal protocol
         run: |
           mkdir -p /tmp/revline-obd-test
-          javac -d /tmp/revline-obd-test app/src/main/java/com/aatorque/stats/obd/ObdProtocol.java app/src/main/java/com/aatorque/stats/obd/ObdSensorScan.java tools/ObdPedalSmokeTest.java tools/ObdSensorScanTest.java
+          javac -d /tmp/revline-obd-test app/src/main/java/com/aatorque/stats/obd/ObdProtocol.java app/src/main/java/com/aatorque/stats/obd/ObdSensorScan.java tools/ObdPedalSmokeTest.java tools/ObdSensorScanTest.java tools/ObdProtocolTest.java
           java -cp /tmp/revline-obd-test com.aatorque.stats.obd.ObdPedalSmokeTest
           java -cp /tmp/revline-obd-test ObdSensorScanTest
+          java -cp /tmp/revline-obd-test ObdProtocolTest
       - name: Prepare preinstalled Android SDK
         shell: bash
         run: |

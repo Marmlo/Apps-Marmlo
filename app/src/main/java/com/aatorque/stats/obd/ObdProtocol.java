@@ -21,6 +21,7 @@ public final class ObdProtocol {
     static {
         List<Pid> p=new ArrayList<>();
         p.add(new Pid(0x0D,1,"speed")); p.add(new Pid(0x0C,2,"rpm"));
+        p.add(new Pid(0x01,4,"monitorStatus"));
         p.add(new Pid(0x04,1,"load")); p.add(new Pid(0x05,1,"coolant"));
         p.add(new Pid(0x06,1,"shortFuelTrim")); p.add(new Pid(0x07,1,"longFuelTrim"));
         p.add(new Pid(0x0E,1,"sparkAdvance"));
@@ -71,7 +72,7 @@ public final class ObdProtocol {
             case 0x06: case 0x07: return (n-128)*100.0/128;
             case 0x0E: return n/2.0-64;
             case 0x0C: return word/4.0;
-            case 0x51: case 0x0D: case 0x0B: case 0x33: return (double)n;
+            case 0x01: case 0x51: case 0x0D: case 0x0B: case 0x33: return (double)n;
             case 0x10: return word/100.0;
             case 0x23: return word/10.0; // 10 kPa per bit = 0.1 bar
             case 0x42: return word/1000.0;
@@ -83,7 +84,13 @@ public final class ObdProtocol {
     }
     public static Map<String,Double> derived(Map<String,Double> raw) {
         Map<String,Double> out=new LinkedHashMap<>();
-        for(Pid p:PIDS)if(!p.key.equals("torquePercent")&&!p.key.equals("torqueReference")&&!p.key.startsWith("accelerator")&&raw.containsKey(p.key))out.put(p.key,raw.get(p.key));
+        for(Pid p:PIDS)if(!p.key.equals("monitorStatus")&&!p.key.equals("torquePercent")&&!p.key.equals("torqueReference")&&!p.key.startsWith("accelerator")&&raw.containsKey(p.key))out.put(p.key,raw.get(p.key));
+        Double status=raw.get("monitorStatus");
+        if(status!=null&&Double.isFinite(status)&&status>=0&&status<=255&&status==Math.floor(status)){
+            int a=status.intValue();
+            out.put("milStatus",(a&0x80)!=0?1.0:0.0);
+            out.put("dtcCount",(double)(a&0x7F));
+        }
         for(String key:new String[]{"acceleratorRelative","acceleratorD","acceleratorE","acceleratorF"})if(raw.containsKey(key)){out.put("accelerator",raw.get(key));break;}
         Double map=raw.get("map"),baro=raw.get("baro"),pct=raw.get("torquePercent"),ref=raw.get("torqueReference"),rpm=raw.get("rpm"),speed=raw.get("speed"),fuel=raw.get("fuelRate");
         if(map!=null&&baro!=null)out.put("boost",(map-baro)/100.0);
@@ -101,7 +108,8 @@ public final class ObdProtocol {
     }
     public static Set<String> sensorKeys(Set<Integer> supported) {
         Set<String> keys=new LinkedHashSet<>();
-        for(Pid p:PIDS)if(supported.contains(p.id)&&!p.key.equals("torquePercent")&&!p.key.equals("torqueReference"))keys.add(p.key.startsWith("accelerator")?"accelerator":p.key);
+        for(Pid p:PIDS)if(supported.contains(p.id)&&!p.key.equals("monitorStatus")&&!p.key.equals("torquePercent")&&!p.key.equals("torqueReference"))keys.add(p.key.startsWith("accelerator")?"accelerator":p.key);
+        if(supported.contains(0x01)){keys.add("milStatus");keys.add("dtcCount");}
         if(supported.contains(0x0B)&&supported.contains(0x33))keys.add("boost");
         if(supported.contains(0x62)&&supported.contains(0x63)){keys.add("torque");if(supported.contains(0x0C)){keys.add("power");keys.add("engineHp");keys.add("engineCv");}}
         if(supported.contains(0x0D)&&supported.contains(0x5E))keys.add("fuelNow");

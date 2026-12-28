@@ -94,7 +94,7 @@ public final class ObdSensorScan {
             for (ObdProtocol.Pid p : ObdProtocol.PIDS) if (p.id == pid) { row.put("sensorKey",p.key); break; }
             row.put("attempts", e.attempts); row.put("valid", e.valid);
             row.put("multipleReplies", e.conflicting); row.put("noValidReply", e.noReply); row.put("invalid", e.invalid);
-            if (e.last != null) { row.put("last", e.last); row.put("min", e.min); row.put("max", e.max); }
+            if (e.last != null) { row.put("last", e.last); row.put("min", e.min); row.put("max", e.max); if(pid==1&&e.status.equals("decoded")) row.put("decodedSensors",ObdProtocol.derived(Collections.singletonMap("monitorStatus",e.last))); }
             row.put("examples", new ArrayList<>(e.examples)); row.put("adapterStatuses",new ArrayList<>(e.adapterStatuses)); rows.add(row);
         }
         out.put("advertised", all); out.put("tested", tested); out.put("readable", readable);

@@ -18,6 +18,8 @@ let values=obdValues(frame,'personal:car1',now);
 assert(values.speed===0&&values.rpm===800&&values.boost===0,'valid zero and numeric values');
 assert(values.evSoc===null&&values.oil===null&&values.fuelLevel===null&&!('unknown' in values),'no invented or unsupported readings');
 for(const f of [{...frame,state:'idle'},{...frame,state:'error'},{...frame,mode:'demo'},{...frame,timestamp:now-5001},{...frame,timestamp:now+2000},{...frame,identity:'other:car1'},{...frame,values:{}},null])assert(Object.values(obdValues(f,'personal:car1',now)).every(v=>v===null),'invalid, stale or wrong vehicle blanks everything');
+assert(values.milStatus===null&&values.dtcCount===null,'missing PID01 is not OFF or zero');
+for(const [mil,dtc] of [[0,0],[1,3]]){const f={...frame,values:{...frame.values,milStatus:mil,dtcCount:dtc}};const v=obdValues(f,'personal:car1',now);assert(v.milStatus===mil&&v.dtcCount===dtc,'actual PID01 reading preserved');assert(obdValues(f,'personal:car1',now+6000).milStatus===null,'PID01 blanks when stale')}
 const a=normalize(fresh()),b=normalize(fresh());a.vehicleId='car1';b.vehicleId='car2';a.garage=[{vehicleId:'garage',car:b.car,pages:b.pages,format:b.format,active:b.active,trips:[]}];
 const slots=[{id:'personal',data:a},{id:'other',data:b}],base={id:'trip-1',start:now,end:now+1000,seconds:1,observedSeconds:1,distance:.02,source:'obd',powertrain:'mhev'};
 const items=[{identity:'personal:car1',trip:base},{identity:'personal:garage',trip:{...base,id:'trip-2'}},{identity:'other:car2',trip:{...base,id:'trip-3'}},{identity:'missing:car',trip:{...base,id:'trip-4'}},{identity:'personal:car1',trip:{...base,id:'fake',source:'simulation'}}];
