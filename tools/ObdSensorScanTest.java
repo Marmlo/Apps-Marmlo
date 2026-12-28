@@ -39,6 +39,13 @@ public class ObdSensorScanTest {
         malformed.record(0x0C,"41 0C FF\r49 02 01 DE AD BE EF\r");
         check(entry(malformed,"0C").get("status").equals("invalid"),"truncated known data not decoded");
         check(((List<?>)entry(malformed,"0C").get("examples")).size()==1,"only PID-specific mode 01 frames exported");
+        ObdSensorScan longScan = new ObdSensorScan(Set.of(0x7C,0x65,0x80),0,true);
+        longScan.record(0x7C,"00B\r0: 41 7C 01 03 E8 00\r1: 00 00 00 00 00");
+        check(entry(longScan,"7C").get("status").equals("decoded"),"long response decoded");
+        check(((Map<?,?>)entry(longScan,"7C").get("decodedSensors")).get("dpfTemp1").equals(60.0),"decoded fields exported");
+        longScan.record(0x65,"4165010000");
+        check(entry(longScan,"65").get("status").equals("raw-only"),"unknown data retained");
+        check(longScan.snapshot(0).get("state").equals("complete"),"already discovered bitmaps skipped");
         System.out.println(n+" OBD sensor scanner assertions passed");
     }
 }

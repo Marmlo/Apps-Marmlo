@@ -63,6 +63,23 @@ public class ObdProtocolTest {
         check(ObdProtocol.sensorKeys(Set.of(0x0C,0x62,0x63)).containsAll(Set.of("power","engineHp","engineCv")),"power units advertised together");
         check(!ObdProtocol.sensorKeys(Set.of(0x0C,0x62)).contains("engineHp"),"hp requires reference torque");
         check(ObdProtocol.sensorKeys(Set.of(0x06,0x07,0x0E,0x33)).containsAll(Set.of("shortFuelTrim","longFuelTrim","sparkAdvance","baro")),"new PID discovery");
+        value(0x1F,"411F012C",300);
+        value(0x22,"412203E8",79);
+        value(0x43,"414301FE",200);
+        value(0x3C,"413C03E8",60);
+        value(0x61,"41619B",30);
+        value(0x54,"41547FFF",0);
+        check(ObdProtocol.decodeSensors(pid(0x15),"411580FF").equals(Map.of("o2Voltage2",.64)),"O2 trim unsupported sentinel");
+        check(ObdProtocol.decodeSensors(pid(0x24),"412480002000").equals(Map.of("wideO2Ratio1",1.0,"wideO2Voltage1",1.0)),"wideband O2 fields");
+        check(ObdProtocol.decodeSensors(pid(0x7A),"417A01FF9C00000000").equals(Map.of("dpfPressure",-1.0)),"signed DPF and support mask");
+        check(ObdProtocol.decodeSensors(pid(0x7C),"00B\r0: 41 7C 01 03 E8 00\r1: 00 00 00 00 00").equals(Map.of("dpfTemp1",60.0)),"indexed DPF temperature");
+        check(ObdProtocol.decodeSensors(pid(0x7C),"00B\r0: 41 7C 01 03 E8 00\r2: 00 00 00 00 00").isEmpty(),"missing numbered row");
+        check(ObdProtocol.decodeSensors(pid(0x7C),"00B\r0: 41 7C 01 03 E8 00\r1: 00 00").isEmpty(),"truncated long reply");
+        check(ObdProtocol.decodeSensors(pid(0x7C),"417C0103E8000000000000\r417C010400000000000000").isEmpty(),"conflicting long replies");
+        check(ObdProtocol.decodeSensors(pid(0x70),"4170030C8006400000000000").equals(Map.of("boostCmdA",100.0,"boostActualA",50.0)),"boost pressure masks");
+        check(ObdProtocol.decodeSensors(pid(0x72),"417203FF800000").equals(Map.of("wastegateCmdA",100.0,"wastegateActualA",128*100.0/255)),"wastegate actual and command");
+        check(ObdProtocol.decodeSensors(pid(0x68),"4168213C0000000046").equals(Map.of("iat1",20.0,"iat6",30.0)),"per-sensor IAT support masks");
+        check(ObdProtocol.supported("41E000000001",0xE0).isEmpty(),"no out-of-range PID");
         System.out.println(count+" OBD decoder assertions passed");
     }
 }

@@ -20,7 +20,7 @@ public class ObdPedalSmokeTest {
         check(ObdProtocol.derived(Map.of("acceleratorRelative", 0.0, "acceleratorD", 21.0)).get("accelerator") == 0.0, "relative preferred");
         check(ObdProtocol.derived(Map.of("acceleratorE", 25.0)).get("accelerator") == 25.0, "alternate channel available");
         check(!ObdProtocol.derived(Map.of("speed", 0.0)).containsKey("brake"), "no fabricated brake signal");
-        check(ObdProtocol.sensorKeys(Set.of(0x49, 0x5A)).equals(Set.of("accelerator")), "stable dashboard key");
+        check(ObdProtocol.sensorKeys(Set.of(0x49, 0x5A)).equals(Set.of("accelerator","acceleratorD","acceleratorRelative")), "stable dashboard key");
         System.out.println("10 OBD pedal assertions passed");
     }
 }

@@ -49,6 +49,11 @@ object ObdRuntime {
         if(!valid(token)||!scanRequested)return false
         scanRequested=false;scanInProgress=true;return true
     }
+    @Synchronized fun beginAutomaticSensorScan(token: Long): Boolean {
+        if(!valid(token)||reserved!=token||scanRequested||scanInProgress||scanStopRequested)return false
+        scanInProgress=true
+        return true
+    }
     @Synchronized fun stopSensorScan() { scanRequested=false;scanStopRequested=true }
     @Synchronized fun sensorScanStopped(token: Long)=!valid(token)||scanStopRequested
     @Synchronized fun publishSensorScan(c: Context,token: Long,report: JSONObject,persist: Boolean) {

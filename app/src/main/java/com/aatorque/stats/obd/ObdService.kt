@@ -194,6 +194,8 @@ class ObdService : Service() {
         var lastScanPublish=0L
         var lastScanState=""
         var lastScanProbe=0L
+        var autoScanStarted=false
+        var scanStationarySince: Long?=null
         var lastGood=0L
         var lastTick=SystemClock.elapsedRealtime()
         val sessionStart=lastTick
@@ -203,7 +205,7 @@ class ObdService : Service() {
             val elm=open(transport,address,port)
             elm.configure()
             val supported=linkedSetOf<Int>()
-            for(base in listOf(0,0x20,0x40,0x60)){
+            for(base in listOf(0,0x20,0x40,0x60,0x80,0xA0,0xC0,0xE0)){
                 if(!alive())return
                 if(base!=0&&!supported.contains(base))break
                 val result=ObdProtocol.supported(elm.ask(ObdProtocol.command(base),if(base==0)12000 else 5000),base)
@@ -211,10 +213,10 @@ class ObdService : Service() {
                 supported.addAll(result)
             }
             val pedalPid=listOf(0x5A,0x49,0x4A,0x4B).firstOrNull { it in supported }
-            val candidates=ObdProtocol.PIDS.filter { it.id in supported && (!it.key.startsWith("accelerator") || it.id==pedalPid) }
+            val candidates=ObdProtocol.PIDS.filter { it.id in supported }
             if(candidates.isEmpty())throw IOException("Nenhum dos PIDs disponíveis está implementado")
             val priority=mutableSetOf("speed","rpm","fuelRate")
-            candidates.firstOrNull { it.key.startsWith("accelerator") }?.let { priority.add(it.key) }
+            candidates.firstOrNull { it.id==pedalPid }?.let { priority.add(it.key) }
             // Keep the torque pair close to the RPM sample so derived kW/HP/CV
             // do not routinely expire while rotating slower PIDs.
             if(supported.contains(0x0C)&&supported.contains(0x62)&&supported.contains(0x63)){
@@ -224,7 +226,11 @@ class ObdService : Service() {
             val fuelLevelPid=candidates.firstOrNull { it.key=="fuelLevel" }
             val rest=candidates.filterNot { it in fast || it.key=="fuelLevel" }
             val boostReference=rest.firstOrNull { it.key=="baro" }?.takeIf { rest.any { it.key=="map" } }
-            val slowCandidates=rest.filterNot { it==boostReference }
+            val slowCandidates=rest.filterNot { it==boostReference || ObdProtocol.extended(it) || it.key.startsWith("accelerator") }
+            val extendedCandidates=rest.filter { ObdProtocol.extended(it) || it.key.startsWith("accelerator") }
+            val extendedKeys=extendedCandidates.flatMap { ObdProtocol.sensorFields(it) }.toSet()
+            var extendedIndex=0
+            var lastExtended=0L
             var lastFuelLevelAttempt: Long?=null
             var fuelLevelDetail="not-requested"
             val advertised=ObdProtocol.sensorKeys(supported)
@@ -246,26 +252,35 @@ class ObdService : Service() {
                 val slow=if(levelDue)listOfNotNull(fuelLevelPid) else if(slowCandidates.isNotEmpty())listOf(slowCandidates[index++%slowCandidates.size]) else emptyList()
                 // Pair boost pressure with its barometric reference; both previously rotated independently.
                 val boostPair=if(slow.any { it.key=="map" })listOfNotNull(boostReference) else emptyList()
-                val cycle=fast+slow+boostPair
+                // Do not starve the original dashboard signals. Rotate an additional
+                // extended PID at most once per 750 ms, even on a very fast adapter.
+                val extended=if(extendedCandidates.isNotEmpty()&&now-lastExtended>=750L){
+                    lastExtended=now
+                    listOf(extendedCandidates[extendedIndex++%extendedCandidates.size])
+                }else emptyList()
+                val cycle=fast+slow+boostPair+extended
                 for(pid in cycle){
                     if(!alive())break
                     if(pid.key=="fuelLevel")lastFuelLevelAttempt=SystemClock.elapsedRealtime()
                     val response=elm.ask(ObdProtocol.command(pid.id))
-                    val value=ObdProtocol.decode(pid,response)
+                    val decoded=ObdProtocol.decodeSensors(pid,response)
+                    val value=decoded[pid.key]
                     sensorScan?.takeIf { it.running() }?.record(pid.id,response)
                     if(pid.key=="fuelLevel")fuelLevelDetail=if(value!=null)"valid" else if(ObdProtocol.frames(response,pid.id,pid.bytes).size>1)"conflicting-replies" else "no-valid-reply"
                     val at=SystemClock.elapsedRealtime()
-                    if(value==null)readings.remove(pid.key)else{
+                    for(key in ObdProtocol.sensorFields(pid)){
+                        val v=decoded[key]
+                        if(v==null)readings.remove(key)else readings[key]=Reading(v,at)
+                    }
+                    if(decoded.isNotEmpty())lastGood=at
+                    if(pid.key=="speed"&&value!=null){
                         val sample=Reading(value,at)
-                        readings[pid.key]=sample;lastGood=at
-                        if(pid.key=="speed"){
-                            val p=previousSpeed
-                            acceleration=if(p!=null&&at-p.at in 200..3000)Reading((value-p.value)/3.6/((at-p.at)/1000.0),at)else null
-                            previousSpeed=sample
-                        }
+                        val p=previousSpeed
+                        acceleration=if(p!=null&&at-p.at in 200..3000)Reading((value-p.value)/3.6/((at-p.at)/1000.0),at)else null
+                        previousSpeed=sample
                     }
                     if(at-lastGood>10000){protection="Proteção OBD: ECU deixou de responder.";return}
-                    val raw=readings.filter { (k,v)->at-v.at<=when(k){"speed","rpm","fuelRate"->3000L;"fuelLevel"->30000L;else->12000L} }.mapValues { it.value.value }
+                    val raw=readings.filter { (k,v)->at-v.at<=when(k){"speed","rpm","fuelRate"->3000L;"fuelLevel"->30000L;else->if(k in extendedKeys)30000L else 12000L} }.mapValues { it.value.value }
                     val values=ObdProtocol.derived(raw).toMutableMap()
                     // Conservative ICE-only heuristic, not ignition detection. Never stop solely for zero RPM.
                     val stationary=raw["speed"]==0.0 && raw["rpm"]==0.0
@@ -314,8 +329,13 @@ class ObdService : Service() {
                 // only with a fresh zero-speed reading. Never issue diagnostic writes.
                 val speedReading=readings["speed"]
                 val scanNow=SystemClock.elapsedRealtime()
-                if(ObdRuntime.takeSensorScan(token)){
-                    sensorScan=ObdSensorScan(supported,System.currentTimeMillis())
+                val freshParked=speedReading!=null&&speedReading.value==0.0&&scanNow-speedReading.at<=1500L
+                if(freshParked){if(scanStationarySince==null)scanStationarySince=scanNow}else scanStationarySince=null
+                val manualScan=ObdRuntime.takeSensorScan(token)
+                val automaticScan=!manualScan&&!autoScanStarted&&scanStationarySince?.let { scanNow-it>=5000L }==true&&ObdRuntime.beginAutomaticSensorScan(token)
+                if(manualScan||automaticScan){
+                    autoScanStarted=true
+                    sensorScan=ObdSensorScan(supported,System.currentTimeMillis(),true)
                     lastScanPublish=0L;lastScanProbe=0L;lastScanState=""
                 }
                 sensorScan?.let { scan ->
@@ -334,6 +354,16 @@ class ObdService : Service() {
                                     throw e
                                 }
                                 scan.record(pid,response)
+                                val known=candidates.firstOrNull { it.id==pid }
+                                if(known!=null){
+                                    val decoded=ObdProtocol.decodeSensors(known,response)
+                                    val at=SystemClock.elapsedRealtime()
+                                    for(key in ObdProtocol.sensorFields(known)){
+                                        val v=decoded[key]
+                                        if(v==null)readings.remove(key)else readings[key]=Reading(v,at)
+                                    }
+                                    if(decoded.isNotEmpty())lastGood=at
+                                }
                             }
                         }
                     }

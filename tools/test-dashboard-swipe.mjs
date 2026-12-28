@@ -6,7 +6,7 @@ const part=js.slice(js.indexOf('function pageSwipeIndex('),js.indexOf("window.ad
 const harness=`
 let pageGesture=null,pageScrolling=false,pageWheelAt=-Infinity,view='dash',editing=false,cleanPreview=false,detailMode=null,scrollTimer=null,now=0;
 const cfg={pages:Array.from({length:5},(_,i)=>({id:String(i)})),active:'0'},listeners={};
-const pages={clientWidth:300,scrollLeft:0,hidden:false,getBoundingClientRect:()=>({width:300}),scrollTo({left}){this.scrollLeft=left},setPointerCapture(){},addEventListener(k,f){listeners[k]=f}};
+const pages={clientWidth:300,scrollLeft:0,hidden:false,getBoundingClientRect:()=>({width:300}),scrollTo({left}){this.scrollLeft=left},setPointerCapture(id){this.captured=id},addEventListener(k,f){listeners[k]=f}};
 const $=()=>pages,performance={now:()=>now},clearHold=()=>{};
 function scrollToActive(){pageGesture=null;pageScrolling=false;pages.scrollLeft=cfg.pages.findIndex(p=>p.id===cfg.active)*300}
 function setActive(id){cfg.active=id;scrollToActive()}
@@ -21,6 +21,13 @@ function start(i){cfg.active=cfg.pages[i].id;pages.scrollLeft=i*300;pageGesture=
 start(0);movePageGesture(event(1,-550,104));check(pages.scrollLeft===300,'long swipe clamped to adjacent dashboard');endPageGesture(event(1,-550,104));check(cfg.active==='1','long swipe advances one');
 start(2);movePageGesture(event(1,990,100));check(pages.scrollLeft===300,'reverse drag bounded');endPageGesture(event(1,990,100));check(cfg.active==='1','reverse swipe only one');
 start(1);movePageGesture(event(1,260,101));endPageGesture(event(1,260,101));check(cfg.active==='1','tiny drag stays');
+// Touch pointer capture is implicitly assigned to the touched instrument. The transfer to
+// the stable carousel emits lostpointercapture on that child, bubbling to the carousel.
+cfg.active='0';pageGesture=null;beginPageGesture(event(7,270,100,{pointerType:'touch'}));check(pages.captured===7,'touch captured immediately on stable carousel');
+listeners.lostpointercapture(event(7,250,100,{target:{tagName:'ARTICLE'},currentTarget:pages}));check(pageGesture?.id===7,'bubbled child capture loss does not cancel swipe');
+movePageGesture(event(7,0,100,{pointerType:'touch'}));endPageGesture(event(7,0,100,{pointerType:'touch'}));check(cfg.active==='1','real touch transfer advances one page');
+start(1);movePageGesture(event(1,0,100));listeners.lostpointercapture(event(1,0,100,{target:pages,currentTarget:pages}));check(pageGesture===null&&cfg.active==='1','actual carousel capture loss safely cancels');
+
 start(1);movePageGesture(event(1,250,250));endPageGesture(event(1,250,250));check(cfg.active==='1','vertical stays');
 start(2);movePageGesture(event(1,0,100));endPageGesture(event(1,0,100),true);check(cfg.active==='2'&&pages.scrollLeft===600,'cancel restores');
 start(4);movePageGesture(event(1,-800,100));endPageGesture(event(1,-800,100));check(cfg.active==='4'&&pages.scrollLeft===1200,'last edge');

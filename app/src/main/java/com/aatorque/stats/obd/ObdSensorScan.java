@@ -2,25 +2,30 @@ package com.aatorque.stats.obd;
 
 import java.util.*;
 
-/** One explicitly requested, read-only Mode 01 inventory. No ECU addresses or Mode 09 data. */
+/** A bounded read-only Mode 01 inventory. No ECU addresses or Mode 09 data. */
 public final class ObdSensorScan {
     private final Set<Integer> advertised = new TreeSet<>();
     private final Set<Integer> pending = new TreeSet<>();
     private final Map<Integer, Entry> entries = new TreeMap<>();
     private String state = "scanning";
     private final long started;
+    private final boolean allBitmapsDiscovered;
     private static String hex(int pid) { return String.format(Locale.US, "%02X", pid); }
 
     private static final class Entry {
         int attempts, valid, conflicting, noReply, invalid;
         String status = "not-tested";
         Double min, max, last;
+        Map<String,Double> decodedSensors=Collections.emptyMap();
         final Set<String> examples = new LinkedHashSet<>();
         final Set<String> adapterStatuses = new LinkedHashSet<>();
     }
 
     public ObdSensorScan(Set<Integer> supported, long started) {
-        this.started = started;
+        this(supported,started,false);
+    }
+    public ObdSensorScan(Set<Integer> supported,long started,boolean allBitmapsDiscovered) {
+        this.started=started;this.allBitmapsDiscovered=allBitmapsDiscovered;
         addSupported(supported);
     }
 
@@ -29,7 +34,7 @@ public final class ObdSensorScan {
             if (pid <= 0 || pid > 255 || !advertised.add(pid)) continue;
             entries.put(pid, new Entry());
             // The first four bitmaps have already been read during normal discovery.
-            if (pid < 0x80 && pid % 0x20 == 0) { entries.get(pid).status = "discovery-bitmap"; continue; }
+            if ((allBitmapsDiscovered || pid < 0x80) && pid % 0x20 == 0) { entries.get(pid).status = "discovery-bitmap"; continue; }
             pending.add(pid);
         }
     }
@@ -45,26 +50,28 @@ public final class ObdSensorScan {
         if (!running() || e == null) return;
         pending.remove(pid);
         e.attempts++;
-        Set<String> frames = new LinkedHashSet<>();
-        final String prefix = "41" + hex(pid);
+        Set<String> frames = new LinkedHashSet<>(ObdProtocol.rawFrames(reply,pid));
         if (reply != null) for (String line : reply.toUpperCase(Locale.US).split("[\\r\\n>]+")) {
             String clean = line.trim().replaceAll("\\s+", "");
             if (clean.matches("NODATA|STOPPED|CANERROR|BUSERROR|BUFFERFULL|UNABLETOCONNECT|ERROR|\\?")) e.adapterStatuses.add(clean);
             if (clean.matches("7F01[0-9A-F]{2}")) e.adapterStatuses.add(clean);
-            if (clean.startsWith(prefix) && clean.matches("[0-9A-F]{6,132}") && clean.length()%2==0) frames.add(clean);
         }
         for (String frame : frames) if (e.examples.size() < 5) e.examples.add(frame);
         ObdProtocol.Pid known = null;
         for (ObdProtocol.Pid p : ObdProtocol.PIDS) if (p.id == pid) { known = p; break; }
-        Double value = known == null ? null : ObdProtocol.decode(known, reply);
-        if (value != null) {
+        Map<String,Double> decoded=known==null?Collections.emptyMap():ObdProtocol.decodeSensors(known,reply);
+        if (!decoded.isEmpty()) {
             e.valid++; e.status = "decoded";
-            e.last = value;
-            e.min = e.min == null ? value : Math.min(e.min, value);
-            e.max = e.max == null ? value : Math.max(e.max, value);
+            e.decodedSensors=pid==1?ObdProtocol.derived(decoded):decoded;
+            Double value=decoded.get(known.key);
+            if(value!=null){
+                e.last = value;
+                e.min = e.min == null ? value : Math.min(e.min, value);
+                e.max = e.max == null ? value : Math.max(e.max, value);
+            }
         } else if (frames.size() > 1) {
             e.conflicting++; e.status = "multiple-replies";
-        } else if (!frames.isEmpty() && known == null) {
+        } else if (!frames.isEmpty() && (known == null || !ObdProtocol.frames(reply,pid,known.bytes).isEmpty())) {
             e.valid++; e.status = "raw-only";
         } else if (!frames.isEmpty()) {
             e.invalid++; e.status = "invalid";
@@ -72,7 +79,7 @@ public final class ObdSensorScan {
             e.noReply++; e.status = "no-valid-reply";
         }
         // Only follow an explicitly advertised continuation bitmap, never blind requests.
-        if (pid >= 0x80 && pid % 0x20 == 0) addSupported(ObdProtocol.supported(reply, pid));
+        if (!allBitmapsDiscovered && pid >= 0x80 && pid % 0x20 == 0) addSupported(ObdProtocol.supported(reply, pid));
         if (running() && pending.isEmpty()) finish("complete");
     }
 
@@ -94,7 +101,8 @@ public final class ObdSensorScan {
             for (ObdProtocol.Pid p : ObdProtocol.PIDS) if (p.id == pid) { row.put("sensorKey",p.key); break; }
             row.put("attempts", e.attempts); row.put("valid", e.valid);
             row.put("multipleReplies", e.conflicting); row.put("noValidReply", e.noReply); row.put("invalid", e.invalid);
-            if (e.last != null) { row.put("last", e.last); row.put("min", e.min); row.put("max", e.max); if(pid==1&&e.status.equals("decoded")) row.put("decodedSensors",ObdProtocol.derived(Collections.singletonMap("monitorStatus",e.last))); }
+            if (e.last != null) { row.put("last", e.last); row.put("min", e.min); row.put("max", e.max);  }
+            if(!e.decodedSensors.isEmpty())row.put("decodedSensors",e.decodedSensors);
             row.put("examples", new ArrayList<>(e.examples)); row.put("adapterStatuses",new ArrayList<>(e.adapterStatuses)); rows.add(row);
         }
         out.put("advertised", all); out.put("tested", tested); out.put("readable", readable);
