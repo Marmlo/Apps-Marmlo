@@ -103,23 +103,32 @@ object StudioWeb {
     }
 
     open class LocalClient(context: Context) : WebViewClient() {
-        private val assets = context.applicationContext.assets
+        private val appContext = context.applicationContext
+        private val assets = appContext.assets
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
             val url = request.url
             if (url.scheme == "https" && url.host == HOST && url.port == -1 && request.method == "GET") {
+                val modelId = Regex("^/studio/models/([a-f0-9]{32})[.]glb$").matchEntire(url.path.orEmpty())?.groupValues?.get(1)
+                if (modelId != null) {
+                    val file = StudioCarModels.modelFile(appContext, modelId)
+                    val input = runCatching { file?.inputStream() }.getOrNull()
+                    if (input != null && file != null) return WebResourceResponse("model/gltf-binary", null, 200, "OK",
+                        mapOf("Cache-Control" to "no-store", "Content-Length" to file.length().toString(), "X-Content-Type-Options" to "nosniff"), input)
+                }
                 val asset = when (url.path) {
                     "/studio/index.html" -> "index.html" to "text/html"
                     "/studio/manifest.webmanifest" -> "manifest.webmanifest" to "application/manifest+json"
                     "/studio/icon.svg" -> "icon.svg" to "image/svg+xml"
+                    "/studio/garage-viewer.bundle.js" -> "garage-viewer.bundle.js" to "text/javascript"
                     else -> null
                 }
                 if (asset != null) {
                     val input = runCatching { assets.open(asset.first) }.getOrNull()
                     if (input != null) return WebResourceResponse(asset.second, "UTF-8", 200, "OK",
-                        mapOf("Content-Security-Policy" to "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; base-uri 'none'; frame-src 'none'; connect-src 'none'; form-action 'none'",
+                        mapOf("Content-Security-Policy" to "default-src 'none'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; base-uri 'none'; frame-src 'none'; connect-src 'self' blob: data:; form-action 'none'",
                             "Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff"), input)
                 }
             }

@@ -126,6 +126,23 @@ class TelemetryStudioActivity : AppCompatActivity() {
         callback?.onReceiveValue(if (uri != null && uri.scheme == "content") arrayOf(uri) else null)
     }
 
+    @Volatile private var modelImportStatusJson = JSONObject().put("state", "idle").toString()
+    private var modelRequest: String? = null
+    private val modelDocument = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val request = modelRequest ?: return@registerForActivityResult
+        if (uri == null) {
+            modelImportStatusJson = JSONObject().put("state", "cancelled").put("request", request).toString()
+            modelRequest = null
+            return@registerForActivityResult
+        }
+        modelImportStatusJson = JSONObject().put("state", "importing").put("request", request).toString()
+        lifecycleScope.launch {
+            val model = withContext(Dispatchers.IO) { runCatching { StudioCarModels.importModel(this@TelemetryStudioActivity, uri) }.getOrNull() }
+            modelImportStatusJson = JSONObject().put("state", if (model != null) "ready" else "error").put("request", request).put("model", model ?: JSONObject.NULL).toString()
+            modelRequest = null
+        }
+    }
+
     private val createDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val json = pendingExport
         pendingExport = null
@@ -398,6 +415,24 @@ class TelemetryStudioActivity : AppCompatActivity() {
                 .put("fullUiEnabled", StudioProjection.fullUiEnabled(this@TelemetryStudioActivity))
                 .put("legacyProjection", StudioProjection.useLegacy(this@TelemetryStudioActivity)).toString()
         }
+
+        @JavascriptInterface
+        fun chooseCarModel(request: String) {
+            if (!request.matches(Regex("[A-Za-z0-9-]{1,80}"))) return
+            runOnUiThread {
+                if (isFinishing || isDestroyed || modelRequest != null) return@runOnUiThread
+                modelRequest = request
+                modelImportStatusJson = JSONObject().put("state", "choosing").put("request", request).toString()
+                try { modelDocument.launch(arrayOf("*/*")) }
+                catch (_: Exception) {
+                    modelRequest = null
+                    modelImportStatusJson = JSONObject().put("state", "error").put("request", request).toString()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun carModelImportStatus(): String = modelImportStatusJson
 
         @JavascriptInterface
         fun backupStatus(): String = StudioExternalBackup.status(this@TelemetryStudioActivity)

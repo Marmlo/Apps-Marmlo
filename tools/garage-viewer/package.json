@@ -1,0 +1,14 @@
+{
+  "name": "revline-garage-viewer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild viewer.mjs --bundle --format=esm --minify --legal-comments=inline --outfile=../../docs/preview/garage-viewer.bundle.js"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.2"
+  }
+}

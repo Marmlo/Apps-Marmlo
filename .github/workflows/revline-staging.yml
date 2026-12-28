@@ -33,6 +33,7 @@ jobs:
           node tools/test-dashboard-swipe.mjs
           node tools/test-navigation.mjs
           node tools/test-revline.mjs
+          node tools/test-garage.mjs
           node tools/test-obd-studio.mjs
       - name: Validate OBD pedal protocol
         run: |
@@ -95,6 +96,7 @@ jobs:
             exit 1
           fi
           grep -F "package: name='com.aatorque.stats'" badging.txt
+          unzip -l "$APK" | grep -F "assets/garage-viewer.bundle.js"
           mkdir -p dist
           NAME=revline-staging.apk
           cp "$APK" "dist/$NAME"
