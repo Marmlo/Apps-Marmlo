@@ -24,6 +24,7 @@ for(const [w,h,s] of [[1200,480,1],[960,540,1],[800,480,.82],[600,280,.58],[480,
  const m=navigationMetrics(w,h,s);
  check(m.square*s>=48-1e-8,'physical minimum target '+w+'x'+h);
  check(m.square<=m.rail-12,'square fits rail '+w+'x'+h);
+ check(m.rail*s>=68-1e-8,'version has space in scaled rail '+w+'x'+h);
  check(m.versionHeight*s>=22-1e-8&&m.versionFont*s>=11-1e-8,'version remains legible '+w+'x'+h);
  const total=m.versionHeight+8+4*m.square+3*m.gap;
  if(m.versionHeight+8+4*m.touch+3*m.gap<=h/s)check(total<=h/s+1e-8,'all buttons fit available height '+w+'x'+h);

@@ -1225,7 +1225,7 @@ $('choosePhoto').onclick=()=>$('photoFile').click();$('removePhoto').onclick=()=
 function projectionFormat(){if(projectionFull&&projectionOverride)return projectionOverride;const v=$('carViewport'),ratio=(v.clientWidth||innerWidth)/Math.max(1,v.clientHeight||innerHeight);return ratio<1.15?'portrait':ratio>=2.05?'wide':'standard'}
 function useSideNavigation(width,height){return width>0&&height>0&&width/height>=1.15}
 function navigationMetrics(width,height,scale=1){
- const s=Number.isFinite(scale)&&scale>0?scale:1,touch=Math.max(48,Math.ceil(48/s)),rail=Math.max(82,touch+14),versionHeight=Math.max(28,Math.ceil(22/s)),versionWidth=Math.max(70,Math.ceil(67/s)),gap=Math.max(5,Math.ceil(4/s));
+ const s=Number.isFinite(scale)&&scale>0?scale:1,touch=Math.max(48,Math.ceil(48/s)),rail=Math.max(82,touch+14,Math.ceil(68/s)),versionHeight=Math.max(28,Math.ceil(22/s)),versionWidth=Math.max(70,Math.ceil(67/s)),gap=Math.max(5,Math.ceil(4/s));
  const available=Math.floor((height/s-versionHeight-8-3*gap)/4);
  const square=Math.max(touch,Math.min(rail-12,available));
  return {touch,rail,versionHeight,versionWidth,gap,square,header:Math.max(52,touch+4),versionFont:Math.max(12,Math.ceil(11/s))}
