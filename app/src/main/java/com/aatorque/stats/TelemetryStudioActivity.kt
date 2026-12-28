@@ -193,6 +193,15 @@ class TelemetryStudioActivity : AppCompatActivity() {
         fun obdSnapshot(): String = StudioParking.mergeHostFuel(ObdRuntime.read(this@TelemetryStudioActivity))
 
         @JavascriptInterface
+        fun obdSensorScanStart(): Boolean = ObdRuntime.requestSensorScan(this@TelemetryStudioActivity)
+
+        @JavascriptInterface
+        fun obdSensorScanStop() = ObdRuntime.stopSensorScan()
+
+        @JavascriptInterface
+        fun obdSensorScanReport(): String = ObdRuntime.sensorScanReport(this@TelemetryStudioActivity)
+
+        @JavascriptInterface
         fun obdVehicleInfo(): String = ObdRuntime.vehicleInfo()
 
         @JavascriptInterface
@@ -420,7 +429,7 @@ class TelemetryStudioActivity : AppCompatActivity() {
             runOnUiThread {
                 if (pendingExport != null || isFinishing || isDestroyed) return@runOnUiThread
                 pendingExport = json
-                val name = if (filename in setOf("auto-telemetry-trips.json", "revline-backup.json", "revline-diagnostics.json")) filename else "auto-telemetry-save.json"
+                val name = if (filename in setOf("auto-telemetry-trips.json", "revline-backup.json", "revline-diagnostics.json", "revline-sensor-scan.json")) filename else "auto-telemetry-save.json"
                 try { createDocument.launch(name) } catch (_: Exception) {
                     pendingExport = null
                     Toast.makeText(this@TelemetryStudioActivity, "Não foi possível abrir o seletor de ficheiros", Toast.LENGTH_SHORT).show()

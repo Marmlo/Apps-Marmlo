@@ -14,12 +14,18 @@ object ObdRuntime {
     @Volatile private var lastConnected = ""
     @Volatile private var generation = 0L
     private var reserved: Long? = null
+    private var scanRequested=false
+    private var scanInProgress=false
+    private var scanStopRequested=false
+    @Volatile private var scanReport=""
+
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("obd_runtime", Context.MODE_PRIVATE)
 
     @Synchronized fun begin(c: Context, identity: String): Long? {
         if(reserved!=null)return null
         generation++
         reserved=generation
+        scanRequested=false; scanInProgress=false; scanStopRequested=false
         vehicleInfo=""; lastConnected=""
         prefs(c).edit().putBoolean("real", true).commit()
         frame = status("connecting", identity, "A ligar ao adaptador").toString()
@@ -28,7 +34,36 @@ object ObdRuntime {
     @Synchronized fun recoverIfNewProcess(c: Context) {
         if(generation==0L)ObdTripJournal.recover(c)
     }
-    @Synchronized fun release(token: Long) { if(reserved==token)reserved=null }
+    @Synchronized fun release(token: Long) {
+        if(reserved==token){reserved=null;scanRequested=false;scanInProgress=false;scanStopRequested=false}
+    }
+    @Synchronized fun requestSensorScan(c: Context): Boolean {
+        if(reserved==null||scanInProgress||scanRequested)return false
+        val f=runCatching { JSONObject(read(c)) }.getOrNull()?:return false
+        if(f.optString("state")!="connected"||f.optJSONObject("values")?.optDouble("speed",Double.NaN)!=0.0||
+            System.currentTimeMillis()-f.optLong("timestamp") !in 0L..1500L)return false
+        scanRequested=true;scanStopRequested=false
+        return true
+    }
+    @Synchronized fun takeSensorScan(token: Long): Boolean {
+        if(!valid(token)||!scanRequested)return false
+        scanRequested=false;scanInProgress=true;return true
+    }
+    @Synchronized fun stopSensorScan() { scanRequested=false;scanStopRequested=true }
+    @Synchronized fun sensorScanStopped(token: Long)=!valid(token)||scanStopRequested
+    @Synchronized fun publishSensorScan(c: Context,token: Long,report: JSONObject,persist: Boolean) {
+        if(!valid(token))return
+        scanReport=report.toString()
+        scanInProgress=report.optString("state")=="scanning"
+        if(persist)prefs(c).edit().putString("lastSensorScan",scanReport).apply()
+    }
+    @Synchronized fun sensorScanReport(c: Context): String {
+        if(scanRequested)return JSONObject().put("state","queued").toString()
+        val raw=scanReport.ifEmpty { prefs(c).getString("lastSensorScan","{}")?:"{}" }
+        val f=runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+        if(!scanInProgress&&f.optString("state")=="scanning")f.put("state","interrupted")
+        return f.toString()
+    }
     fun valid(token: Long) = generation == token
     @Synchronized fun publishVehicleInfo(token: Long, info: JSONObject) { if(valid(token)) vehicleInfo=info.toString() }
     fun vehicleInfo(): String = vehicleInfo.ifEmpty { "{}" }
@@ -65,6 +100,7 @@ object ObdRuntime {
     @Synchronized fun demo(c: Context) {
         generation++
         reserved=null
+        scanRequested=false;scanInProgress=false;scanStopRequested=true
         vehicleInfo=""
         prefs(c).edit().putBoolean("real", false).commit()
         frame = ""

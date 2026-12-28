@@ -190,6 +190,10 @@ class ObdService : Service() {
         var protection: String?=null
         var parkedSince: Long?=null
         var checkpointAt=0L
+        var sensorScan: ObdSensorScan?=null
+        var lastScanPublish=0L
+        var lastScanState=""
+        var lastScanProbe=0L
         var lastGood=0L
         var lastTick=SystemClock.elapsedRealtime()
         val sessionStart=lastTick
@@ -219,6 +223,8 @@ class ObdService : Service() {
             val fast=candidates.filter { it.key in priority }
             val fuelLevelPid=candidates.firstOrNull { it.key=="fuelLevel" }
             val rest=candidates.filterNot { it in fast || it.key=="fuelLevel" }
+            val boostReference=rest.firstOrNull { it.key=="baro" }?.takeIf { rest.any { it.key=="map" } }
+            val slowCandidates=rest.filterNot { it==boostReference }
             var lastFuelLevelAttempt: Long?=null
             var fuelLevelDetail="not-requested"
             val advertised=ObdProtocol.sensorKeys(supported)
@@ -237,13 +243,16 @@ class ObdService : Service() {
                 if(now-sessionStart>=6*60*60*1000L)throw IOException("Limite de 6 horas da sessão atingido. Volta a ligar.")
                 // Interleave slow sensors with speed/RPM to preserve useful motion sampling.
                 val levelDue=fuelLevelPid!=null && (lastFuelLevelAttempt?.let { now-it>=8000L } ?: true)
-                val slow=if(levelDue)listOfNotNull(fuelLevelPid) else if(rest.isNotEmpty())listOf(rest[index++%rest.size]) else emptyList()
-                val cycle=fast+slow
+                val slow=if(levelDue)listOfNotNull(fuelLevelPid) else if(slowCandidates.isNotEmpty())listOf(slowCandidates[index++%slowCandidates.size]) else emptyList()
+                // Pair boost pressure with its barometric reference; both previously rotated independently.
+                val boostPair=if(slow.any { it.key=="map" })listOfNotNull(boostReference) else emptyList()
+                val cycle=fast+slow+boostPair
                 for(pid in cycle){
                     if(!alive())break
                     if(pid.key=="fuelLevel")lastFuelLevelAttempt=SystemClock.elapsedRealtime()
                     val response=elm.ask(ObdProtocol.command(pid.id))
                     val value=ObdProtocol.decode(pid,response)
+                    sensorScan?.takeIf { it.running() }?.record(pid.id,response)
                     if(pid.key=="fuelLevel")fuelLevelDetail=if(value!=null)"valid" else if(ObdProtocol.frames(response,pid.id,pid.bytes).size>1)"conflicting-replies" else "no-valid-reply"
                     val at=SystemClock.elapsedRealtime()
                     if(value==null)readings.remove(pid.key)else{
@@ -304,7 +313,36 @@ class ObdService : Service() {
                 // Optional, read-only identification: one request between telemetry cycles,
                 // only with a fresh zero-speed reading. Never issue diagnostic writes.
                 val speedReading=readings["speed"]
-                if(alive()&&infoRequests.isNotEmpty()&&speedReading!=null&&speedReading.value==0.0&&SystemClock.elapsedRealtime()-speedReading.at<=1500){
+                val scanNow=SystemClock.elapsedRealtime()
+                if(ObdRuntime.takeSensorScan(token)){
+                    sensorScan=ObdSensorScan(supported,System.currentTimeMillis())
+                    lastScanPublish=0L;lastScanProbe=0L;lastScanState=""
+                }
+                sensorScan?.let { scan ->
+                    val wasRunning=scan.running()
+                    if(wasRunning){
+                        if(ObdRuntime.sensorScanStopped(token))scan.finish("cancelled")
+                        else if(speedReading==null||speedReading.value!=0.0||scanNow-speedReading.at>1500L)scan.finish("interrupted-motion")
+                        else if(scanNow-lastScanProbe>=750L&&alive()){
+                            val pid=scan.nextPid()
+                            if(pid==null)scan.finish("complete")
+                            else {
+                                lastScanProbe=scanNow
+                                // No writes, no undiscovered PIDs, no additional requests while moving.
+                                val response=try { elm.ask(ObdProtocol.command(pid)) } catch(e: Exception) {
+                                    scan.finish("transport-error")
+                                    throw e
+                                }
+                                scan.record(pid,response)
+                            }
+                        }
+                    }
+                    if(scan.state()!=lastScanState||(scan.running()&&scanNow-lastScanPublish>=2000L)){
+                        ObdRuntime.publishSensorScan(this,token,JSONObject(scan.snapshot(System.currentTimeMillis())),true)
+                        lastScanPublish=scanNow;lastScanState=scan.state()
+                    }
+                }
+                if(alive()&&sensorScan?.running()!=true&&infoRequests.isNotEmpty()&&speedReading!=null&&speedReading.value==0.0&&SystemClock.elapsedRealtime()-speedReading.at<=1500){
                     val request=infoRequests.removeFirst()
                     info.put("state","reading")
                     ObdRuntime.publishVehicleInfo(token,info)
@@ -324,6 +362,10 @@ class ObdService : Service() {
         } catch(e:Exception) {
             if(alive()){if(lastGood>0L && e is IOException)protection="Proteção OBD: ligação interrompida. "+(e.message?.take(100)?:"") else error=e.message?.take(180)?:e.javaClass.simpleName}
         } finally {
+            sensorScan?.let { scan ->
+                scan.finish("interrupted")
+                ObdRuntime.publishSensorScan(this,token,JSONObject(scan.snapshot(System.currentTimeMillis())),true)
+            }
             ObdRuntime.persistSessionDiagnostic(this,token)
             val reason=if(error!=null)"connection-lost" else if(protection!=null)"protected" else "session-ended"
             if(trip!=null&&!ObdTripJournal.complete(this,trip!!.envelope(reason)))error="Não foi possível finalizar a viagem; checkpoint mantido"

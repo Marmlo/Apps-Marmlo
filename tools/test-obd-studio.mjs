@@ -5,11 +5,12 @@ const js=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 new Function(js);
 const extract=(a,b)=>{const i=js.indexOf(a),j=js.indexOf(b,i);if(i<0||j<0)throw Error(a);return js.slice(i,j)};
 const harness=`
-let nativeObdFrame={mode:'demo'},projectionMode=false,projectionFull=false,projectionIdentity='',activeSaveId='personal',cfg={vehicleId:'car1',trips:[]},liveTrip=null,statsSource='obd';
+let nativeObdFrame={mode:'demo'},projectionMode=false,projectionFull=false,projectionIdentity='',activeSaveId='personal',cfg={vehicleId:'car1',trips:[],car:{powertrain:'ice'}},liveTrip=null,activeObdTrip=null,statsSource='obd';
 ${extract("const defs=","let saveStoreBlocked=")}
+${extract("function longitudinalG(","function sample()")}
 ${extract("function realMode()","function obdBridge()")}
 ${extract("function mergeObdTrips(","function importObdTrips(")}
-${extract("function allStatTrips()","function currentBounds()")}
+${extract("function withCurrentTrip(","function currentBounds()")}
 let count=0;function assert(v,msg){if(!v)throw Error(msg);count++}
 const now=1700000000000,frame={mode:'real',state:'connected',identity:'personal:car1',timestamp:now,values:{speed:0,rpm:800,evSoc:null,boost:0,unknown:123,oil:'90'}};
 assert(obdFrameUsable(frame,'personal:car1',now),'valid live frame');

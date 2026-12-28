@@ -28,12 +28,17 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Validate Studio logic and full backups
-        run: node tools/test-studio-projection.mjs
+        run: |
+          node tools/test-studio-projection.mjs
+          node tools/test-dashboard-swipe.mjs
+          node tools/test-revline.mjs
+          node tools/test-obd-studio.mjs
       - name: Validate OBD pedal protocol
         run: |
           mkdir -p /tmp/revline-obd-test
-          javac -d /tmp/revline-obd-test app/src/main/java/com/aatorque/stats/obd/ObdProtocol.java tools/ObdPedalSmokeTest.java
+          javac -d /tmp/revline-obd-test app/src/main/java/com/aatorque/stats/obd/ObdProtocol.java app/src/main/java/com/aatorque/stats/obd/ObdSensorScan.java tools/ObdPedalSmokeTest.java tools/ObdSensorScanTest.java
           java -cp /tmp/revline-obd-test com.aatorque.stats.obd.ObdPedalSmokeTest
+          java -cp /tmp/revline-obd-test ObdSensorScanTest
       - name: Prepare preinstalled Android SDK
         shell: bash
         run: |
