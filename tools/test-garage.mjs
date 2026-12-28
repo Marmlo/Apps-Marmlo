@@ -29,7 +29,8 @@ const code=[
  ok(applyGarageView(c.car,changed.garageView).model3d.size===1024&&applyGarageView(c.car,changed.garageView).model3d.pose.zoom===1.3,'pose only changes model metadata');
  for(const bad of [{...model,id:'../../example'},{...model,size:104857601},{...model,size:0}])ok(cleanModelRef(bad)===null,'unsafe model invalid');
  ok(cleanModelRef({...model,yaw:500}).yaw===0,'sanitize rotation');
- ok(!('model3d' in projectionConfig(c,false).car),'no model in normal projection');
+ ok(projectionConfig(c,false).car.model3d.id===id&&projectionConfig(c,false).car.mediaMode==='3d','normal projection gets read-only local model reference');
+ ok(!('photo' in projectionConfig(c,false).car)&&!('trips' in projectionConfig(c,false)),'normal projection still excludes photos and raw history');
  ok(projectionConfig(c,true).car.model3d.id===id,'full stationary profile receives model reference');
  ok(normalize(fresh()).car.mediaMode==='photo','legacy photo mode preserved');
  return count;`

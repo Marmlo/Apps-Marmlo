@@ -26,8 +26,8 @@ import timber.log.Timber
 import com.aatorque.stats.obd.ObdRuntime
 
 /**
- * Stationary-only experimental projection using the same instrument renderer as the phone.
- * Normal mode exposes dashboard navigation. Opt-in stationary Studio mode uses a temporary
+ * Experimental host-sized projection using the same instrument renderer as the phone.
+ * Normal mode exposes read-only dashboard, vehicle and current-trip navigation. Opt-in stationary Studio mode uses a temporary
  * local copy with editing/statistics. Dashboard edits are queued for the phone to merge.
  * Neither mode directly writes the phone saves or accesses documents.
  */

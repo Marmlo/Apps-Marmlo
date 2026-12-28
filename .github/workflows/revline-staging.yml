@@ -31,6 +31,8 @@ jobs:
         run: |
           node tools/test-studio-projection.mjs
           node tools/test-dashboard-swipe.mjs
+          node tools/test-projection-cold-start.mjs
+          node tools/test-projection-controls.mjs
           node tools/test-navigation.mjs
           node tools/test-revline.mjs
           node tools/test-garage.mjs
