@@ -18,7 +18,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /** Smartphone location only. No path, GPS samples or address lookup history is stored. */
-internal class TripLocationTracker(private val context: Context) : LocationListener {
+internal class TripLocationTracker(private val context: Context, private val testOnly: Boolean=false) : LocationListener {
     companion object {
         @Volatile private var activeTracker: TripLocationTracker? = null
         fun granted(c: Context) = c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED ||
@@ -27,9 +27,13 @@ internal class TripLocationTracker(private val context: Context) : LocationListe
             val m=c.getSystemService(LocationManager::class.java) ?: return false
             if(Build.VERSION.SDK_INT>=28)m.isLocationEnabled else m.isProviderEnabled(LocationManager.GPS_PROVIDER)||m.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
         }.getOrDefault(false)
-        fun status(c: Context) = JSONObject().put("enabled",ObdRuntime.tripLocationEnabled(c))
+        fun status(c: Context, test: TripLocationTracker?=null) = JSONObject().put("enabled",ObdRuntime.tripLocationEnabled(c))
             .put("granted",granted(c)).put("available",available(c)).put("active",activeTracker!=null&&ObdRuntime.tripLocationEnabled(c)&&granted(c))
             .put("precise",c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)
+            .put("testActive",test?.listening==true)
+            .put("accuracy", (test ?: activeTracker)?.recent(SystemClock.elapsedRealtime())?.accuracy ?: JSONObject.NULL)
+            .put("fixCount",activeTracker?.fixCount ?: 0)
+            .put("testFixCount",test?.fixCount ?: 0)
         private val resolver=Executors.newFixedThreadPool(2)
         fun json(fix: TripLocationPolicy.Fix?, confirmed: Boolean?=null, locality: String?=null): JSONObject? {
             if(fix==null)return null
@@ -63,10 +67,12 @@ internal class TripLocationTracker(private val context: Context) : LocationListe
     private val manager=context.getSystemService(LocationManager::class.java)
     @Volatile private var latest: TripLocationPolicy.Fix?=null
     @Volatile private var listening=false
+    @Volatile private var fixCount=0
+    private fun allowed() = granted(context) && (testOnly || ObdRuntime.tripLocationEnabled(context))
 
     @SuppressLint("MissingPermission")
     fun start() {
-        if(!granted(context)||!available(context)||!ObdRuntime.tripLocationEnabled(context))return
+        if(!allowed()||!available(context))return
         val m=manager?:return
         listening=true
         var registered=false
@@ -76,27 +82,28 @@ internal class TripLocationTracker(private val context: Context) : LocationListe
                 runCatching {
                     m.requestLocationUpdates(p,2000L,0f,this,Looper.getMainLooper())
                     registered=true
-                    m.getLastKnownLocation(p)?.let { onLocationChanged(it) }
+                    if(!testOnly)m.getLastKnownLocation(p)?.let { onLocationChanged(it) }
                 }
             }
         }
-        listening=registered;if(registered)activeTracker=this
+        listening=registered;if(registered&&!testOnly)activeTracker=this
     }
 
     @Synchronized override fun onLocationChanged(location: Location) {
         if(!listening)return
-        if(!ObdRuntime.tripLocationEnabled(context)||!granted(context)){close();return}
+        if(!allowed()){close();return}
         if(!location.hasAccuracy())return
         val fix=TripLocationPolicy.Fix(location.latitude,location.longitude,location.accuracy.toDouble(),location.time,location.elapsedRealtimeNanos/1_000_000L)
         val now=SystemClock.elapsedRealtime()
         if(!TripLocationPolicy.valid(fix,now))return
+        fixCount++
         val old=latest
         if(old==null||!TripLocationPolicy.valid(old,now)||fix.elapsed>=old.elapsed &&
             (fix.accuracy<=old.accuracy*2||fix.elapsed-old.elapsed>5000L))latest=fix
     }
     fun recent(now: Long): TripLocationPolicy.Fix? {
         if(!listening)return null
-        if(!ObdRuntime.tripLocationEnabled(context)||!granted(context)){close();return null}
+        if(!allowed()){close();return null}
         return latest?.takeIf { TripLocationPolicy.valid(it,now) }
     }
     @Synchronized fun close() {
