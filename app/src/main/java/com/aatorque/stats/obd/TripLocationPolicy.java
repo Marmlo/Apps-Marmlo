@@ -22,6 +22,33 @@ public final class TripLocationPolicy {
             && fix.timestamp>0 && fix.elapsed>=0 && now>=fix.elapsed && now-fix.elapsed<=MAX_AGE_MS;
     }
 
+    /** Actual GPS fixes only. Bound storage and keep the beginning and most recent point. */
+    public static final class Route {
+        public static final int MAX_POINTS = 1200;
+        private final long started;
+        private final java.util.ArrayList<Fix> points = new java.util.ArrayList<>();
+        private long interval = 1000;
+        private Fix last;
+        public Route(long started) { this.started=started; }
+        public void observe(Fix fix, long now) {
+            if (!valid(fix, now) || fix.accuracy>150 || fix.elapsed<started ||
+                (last!=null && (fix.elapsed<=last.elapsed || fix.timestamp<=last.timestamp))) return;
+            last=fix;
+            if (points.isEmpty() || fix.elapsed-points.get(points.size()-1).elapsed>=interval) {
+                points.add(fix);
+                if (points.size()>=MAX_POINTS) {
+                    for (int i=points.size()-2;i>0;i--) if (i%2!=0) points.remove(i);
+                    interval*=2;
+                }
+            }
+        }
+        public java.util.List<Fix> snapshot() {
+            java.util.ArrayList<Fix> copy=new java.util.ArrayList<>(points);
+            if(last!=null && (copy.isEmpty() || copy.get(copy.size()-1)!=last)) copy.add(last);
+            return copy;
+        }
+    }
+
     private final long started;
     private Fix start, end;
     private long lastMoving=-1;

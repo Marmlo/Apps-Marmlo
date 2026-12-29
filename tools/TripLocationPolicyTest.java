@@ -23,6 +23,21 @@ public class TripLocationPolicyTest {
         check(late.start()==null&&late.end()!=null,"late GPS does not invent departure");
         check(!TripLocationPolicy.valid(new TripLocationPolicy.Fix(100,0,20,10,10),10),"reject invalid latitude");
         check(!TripLocationPolicy.valid(new TripLocationPolicy.Fix(0,0,2000,10,10),10),"reject excessive uncertainty");
-        System.out.println("10 Trip location assertions passed");
+        TripLocationPolicy.Route route=new TripLocationPolicy.Route(20_000);
+        route.observe(fix(19_000),20_000);
+        route.observe(fix(20_000),20_000);
+        route.observe(fix(20_250),20_250);
+        route.observe(fix(20_250),20_250);
+        check(route.snapshot().size()==2,"first and latest real fixes, duplicate ignored");
+        route.observe(new TripLocationPolicy.Fix(38,-9,151,1_021_000,21_000),21_000);
+        check(route.snapshot().get(1).elapsed==20_250,"poor accuracy rejected");
+        for(long tick=21_000;tick<=3_000_000;tick+=1000)route.observe(fix(tick),tick);
+        var points=route.snapshot();
+        check(points.size()<=TripLocationPolicy.Route.MAX_POINTS,"storage bounded");
+        check(points.get(0).elapsed==20_000 && points.get(points.size()-1).elapsed==3_000_000,"departure and latest retained");
+        for(int i=1;i<points.size();i++)check(points.get(i).elapsed>points.get(i-1).elapsed,"ordered real timestamps");
+        route.observe(fix(3_100_000),3_000_000);
+        check(route.snapshot().get(route.snapshot().size()-1).elapsed==3_000_000,"future fix rejected");
+        System.out.println("16 Trip location and route assertions passed");
     }
 }

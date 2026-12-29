@@ -251,6 +251,17 @@ class TelemetryStudioActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun obdRouteEnable(enabled: Boolean) {
+            runOnUiThread {
+                if(isDestroyed||!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))return@runOnUiThread
+                if(!enabled || TripLocationTracker.granted(this@TelemetryStudioActivity)) {
+                    ObdRuntime.setTripRouteEnabled(this@TelemetryStudioActivity,enabled)
+                    if(enabled)Toast.makeText(this@TelemetryStudioActivity,"Volta a ligar o OBD para iniciar o registo do percurso.",Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun obdLocationEnable(enabled: Boolean) {
             runOnUiThread {
                 if(isDestroyed||!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))return@runOnUiThread

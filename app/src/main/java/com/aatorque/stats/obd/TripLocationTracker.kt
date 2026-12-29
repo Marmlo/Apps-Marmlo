@@ -17,7 +17,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** Smartphone location only. No path, GPS samples or address lookup history is stored. */
+/** Smartphone location. Route fixes are retained only during the explicit route opt-in. */
 internal class TripLocationTracker(private val context: Context, private val testOnly: Boolean=false) : LocationListener {
     companion object {
         @Volatile private var activeTracker: TripLocationTracker? = null
@@ -30,6 +30,7 @@ internal class TripLocationTracker(private val context: Context, private val tes
         fun status(c: Context, test: TripLocationTracker?=null) = JSONObject().put("enabled",ObdRuntime.tripLocationEnabled(c))
             .put("granted",granted(c)).put("available",available(c)).put("active",activeTracker!=null&&ObdRuntime.tripLocationEnabled(c)&&granted(c))
             .put("precise",c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)
+            .put("routeEnabled",ObdRuntime.tripRouteEnabled(c))
             .put("testActive",test?.listening==true)
             .put("accuracy", (test ?: activeTracker)?.recent(SystemClock.elapsedRealtime())?.accuracy ?: JSONObject.NULL)
             .put("fixCount",activeTracker?.fixCount ?: 0)
@@ -68,6 +69,7 @@ internal class TripLocationTracker(private val context: Context, private val tes
     @Volatile private var latest: TripLocationPolicy.Fix?=null
     @Volatile private var listening=false
     @Volatile private var fixCount=0
+    private val pendingRoute=java.util.ArrayDeque<TripLocationPolicy.Fix>()
     private fun allowed() = granted(context) && (testOnly || ObdRuntime.tripLocationEnabled(context))
 
     @SuppressLint("MissingPermission")
@@ -80,7 +82,7 @@ internal class TripLocationTracker(private val context: Context, private val tes
         for(p in providers) {
             if(runCatching { m.isProviderEnabled(p) }.getOrDefault(false)) {
                 runCatching {
-                    m.requestLocationUpdates(p,2000L,0f,this,Looper.getMainLooper())
+                    m.requestLocationUpdates(p,if(!testOnly&&p==LocationManager.GPS_PROVIDER&&ObdRuntime.tripRouteEnabled(context))200L else 2000L,0f,this,Looper.getMainLooper())
                     registered=true
                     if(!testOnly)m.getLastKnownLocation(p)?.let { onLocationChanged(it) }
                 }
@@ -97,6 +99,10 @@ internal class TripLocationTracker(private val context: Context, private val tes
         val now=SystemClock.elapsedRealtime()
         if(!TripLocationPolicy.valid(fix,now))return
         fixCount++
+        if(!testOnly&&ObdRuntime.tripRouteEnabled(context)&&fix.accuracy<=150) {
+            pendingRoute.addLast(fix)
+            while(pendingRoute.size>100)pendingRoute.removeFirst()
+        }else pendingRoute.clear()
         val old=latest
         if(old==null||!TripLocationPolicy.valid(old,now)||fix.elapsed>=old.elapsed &&
             (fix.accuracy<=old.accuracy*2||fix.elapsed-old.elapsed>5000L))latest=fix
@@ -106,8 +112,13 @@ internal class TripLocationTracker(private val context: Context, private val tes
         if(!allowed()){close();return null}
         return latest?.takeIf { TripLocationPolicy.valid(it,now) }
     }
+    @Synchronized fun drainRoute(): List<TripLocationPolicy.Fix> {
+        val result=if(!testOnly&&allowed()&&ObdRuntime.tripRouteEnabled(context))pendingRoute.toList() else emptyList()
+        pendingRoute.clear()
+        return result
+    }
     @Synchronized fun close() {
-        listening=false;if(activeTracker===this)activeTracker=null;latest=null
+        listening=false;if(activeTracker===this)activeTracker=null;latest=null;pendingRoute.clear()
         runCatching { manager?.removeUpdates(this) }
     }
     override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}

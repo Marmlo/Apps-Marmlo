@@ -22,7 +22,13 @@ object ObdRuntime {
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("obd_runtime", Context.MODE_PRIVATE)
 
     fun tripLocationEnabled(c: Context) = prefs(c).getBoolean("trip_location",false)
-    fun setTripLocationEnabled(c: Context, enabled: Boolean) { prefs(c).edit().putBoolean("trip_location",enabled).apply() }
+    fun setTripLocationEnabled(c: Context, enabled: Boolean) {
+        prefs(c).edit().putBoolean("trip_location",enabled).apply { if(!enabled)putBoolean("trip_route",false) }.apply()
+    }
+    fun tripRouteEnabled(c: Context) = tripLocationEnabled(c) && prefs(c).getBoolean("trip_route",false)
+    fun setTripRouteEnabled(c: Context, enabled: Boolean) {
+        prefs(c).edit().putBoolean("trip_route",enabled && tripLocationEnabled(c)).apply()
+    }
 
     @Synchronized fun begin(c: Context, identity: String): Long? {
         if(reserved!=null)return null
@@ -169,6 +175,7 @@ object ObdTripJournal {
 internal class ObdTrip(private val identity: String, private val powertrain: String, private val started: Long) {
     var startLocation: JSONObject?=null
     var endLocation: JSONObject?=null
+    var route: TripLocationPolicy.Route?=null
     private val id=UUID.randomUUID().toString()
     private var end=started
     private var duration=0.0
@@ -233,6 +240,14 @@ internal class ObdTrip(private val identity: String, private val powertrain: Str
             .put("source","obd").put("endReason",reason).put("samplesV2",JSONArray(samples.toList()))
         startLocation?.let { t.put("startLocation",it) }
         endLocation?.let { t.put("endLocation",it) }
+        route?.let { route ->
+            val points=JSONArray()
+            for(fix in route.snapshot()) points.put(JSONArray().put(fix.timestamp)
+                .put(kotlin.math.round(fix.latitude*100000)/100000)
+                .put(kotlin.math.round(fix.longitude*100000)/100000)
+                .put(kotlin.math.round(fix.accuracy*10)/10))
+            if(points.length()>0)t.put("routePoints",points)
+        }
         return JSONObject().put("identity",identity).put("trip",t)
     }
 }
