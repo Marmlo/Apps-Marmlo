@@ -45,12 +45,52 @@ activeSaveId='other';eq(statChartChoices(),['distance','avgSpeed','energyAvg'],'
 check(html.includes('controls.append(vehiclePicker(),statsHistorySourcePicker())'),'source next to vehicle');
 check(html.includes('for(let i=0;i<3;i++)grid.append(trendPanel'),'always three independent panels');
 check(html.includes("statsChartPoints[index]=i"),'per-chart scrubber state');
+const sample={...trip('test','2026-12-28',35),powertrain:'ice',seconds:2093,fuel:2.2,fuelSeconds:2000,fuelDistance:35,maxSpeed:126,observedSeconds:2090,endReason:'protected'};
+eq(statsResourceMetric(sample,cfg.car),['Combustível total','2.2 L','Consumo registado'],'fuel total replaces duplicate trip count');
+eq(statsResourceMetric({...sample,fuel:0},cfg.car)[1],'0.0 L','observed zero fuel valid');
+eq(statsResourceMetric({...sample,fuelSeconds:0},cfg.car)[1],'—','missing fuel stays missing');
+eq(statsResourceMetric({powertrain:'bev',energyUsed:5.25},cfg.car),['Energia líquida','5.3 kWh','Energia registada'],'EV total energy');
+eq(statsResourceMetric({powertrain:'bev',energyUsed:null},cfg.car)[1],'—','EV missing energy');
+const hero=statsHero(sample,1,false);
+check(find(hero,'stats-hero-summary').children.some(e=>e.text==='Tempo ligado'),'duration moves to top-right');
+check(find(hero,'analytics-highlights').children.length===4,'four hero metrics remain');
+check(flatten(hero).some(e=>e.text==='Combustível total')&&!flatten(hero).some(e=>e.text==='Viagens'),'no duplicate journey count tile');
+const insight=statsInsights(ts,all,'month',month),tiles=insight.children;
+check(find(tiles[0],'insight-context').children[0].text==='#2','rank emphasis in separate right-side block');
+check(find(tiles[1],'insight-context').children[0].text.startsWith('↓ '),'comparison emphasis in right-side block');
+const emptyInsights=statsInsights([],[],'all',month);
+check(find(emptyInsights.children[0],'insight-context').children[0].text==='—','no invented rank');
+check(find(emptyInsights.children[1],'insight-context').children[0].text==='—','no invented comparison');
+const row=tripCard(sample);
+check(row.tag==='button'&&row.klass.includes('trip-row-card'),'whole trip row opens detail');
+eq(row.children.map(e=>e.klass),['trip-row-main','trip-row-map'],'main and reserved map columns');
+check(find(row,'trip-history-line').children.length===2,'schematic route endpoints');
+check(flatten(row).filter(e=>e.text==='Local não registado').length===2,'no fabricated locations');
+check(find(row,'trip-map-slot').children[1].text==='Sem dados de localização registados.','map placeholder only');
+check(flatten(row).some(e=>e.text==='OBD real · Proteção OBD'),'source and trip status visible');
+row.onclick();check(selectedTripId===sample.id&&tripView==='summary'&&draws===1,'opening row selects correct trip');
+const liveRow=tripCard({...sample,live:true});
+check(liveRow.klass.includes('trip-in-progress')&&flatten(liveRow).some(e=>e.text==='Em curso'),'current trip clearly marked');
+const pts=[{label:'1',full:'1/12',value:1},{label:'2',full:'2/12',value:2}];
+const chart=graphCard('Distância','km',pts,'bar',-1,()=>{});
+const footer=find(chart,'graph-footer');
+check(footer.children.length===2&&footer.children[0].klass==='graph-inspect'&&footer.children[1].klass==='graph-scrub','date, value and slider in compact footer');
+check(!find(graphCard('Distância','km',pts,'bar'),'graph-footer'),'read-only chart unchanged');
+check(html.includes('.trip-group{display:grid;grid-template-columns:minmax(0,1fr)'),'one full-width trip per row');
+check(!html.includes("historyView==='list'"),'removed inconsistent list/compact toggle');
 return n;
 `;
 const stubs=`const cfg={vehicleId:'ice',car:{powertrain:'ice',fuelUnit:'l100',energyUnit:'kwh100'}};
 let activeSaveId='save';const storage=new Map(),localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
 const statsChartPreferences=new Map();let statsChartPoints=[-1,-1,-1],statsChartContext='';
 const fuelUnits=[['l100','L/100 km']],energyUnits=[['kwh100','kWh/100 km']],hasFuel=p=>p!=='bev',hasElectric=p=>p!=='ice',hasElectricConsumption=p=>p==='bev'||p==='phev';
+const round=(v,n=1)=>Number.isFinite(v)?v.toFixed(n):'—',dur=s=>Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m '+Math.floor(s%60)+'s',fuelText=v=>v.toFixed(1)+' L/100 km',energyText=v=>v.toFixed(1)+' kWh/100 km';
+function el(tag,klass='',text=''){const e={tag,klass,text,children:[],style:{},append(...nodes){this.children.push(...nodes)},setAttribute(){},addEventListener(){}};e.classList={add(c){e.klass+=' '+c}};return e}
+function btn(text,fn,klass=''){const e=el('button',klass,text);e.onclick=fn;return e}
+const document={createElementNS:(ns,tag)=>el(tag)},isCurrentTrip=t=>t.live===true,expanded=()=>false,window={scrollTo(){}};
+let selectedTripId=null,tripView='data',draws=0;function drawMyCar(){draws++}
+function flatten(node){return [node,...node.children.flatMap(flatten)]}
+function find(node,klass){return flatten(node).find(e=>e.klass.split(' ').includes(klass))}
 `;
-const count=new Function('html',[stubs,extract('function dateKey(','function allStatTrips('),extract('function filterByBounds(','function filteredTrips('),extract('function statDate(','function statsBins('),extract('function statMetrics(','function aggregateTrips('),extract('function statChartDefaults(','function vehiclePicker('),extract('function previousStatsBounds(','function statsInsights('),tests].join('\n'))(html);
+const count=new Function('html',[stubs,extract('function dateKey(','function allStatTrips('),extract('function filterByBounds(','function filteredTrips('),extract('function statDate(','function statsBins('),extract('function statMetrics(','function aggregateTrips('),extract('function statChartDefaults(','function vehiclePicker('),extract('function previousStatsBounds(','function tripChart('),extract('function tripStatus(','function refreshStatisticsView('),extract('function graphNumber(','function trendPanel('),js.split('\n').find(l=>l.startsWith('function svgEscape(')),tests].join('\n'))(html);
 console.log(count+' Statistics assertions passed');

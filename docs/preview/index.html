@@ -509,7 +509,7 @@ body:is([data-theme-id=current-tour],[data-theme-id=current-oem])[data-theme-bor
 #statsRoot .stats-chart-group .stats-chart-grid{margin-top:0}
 #statsRoot .stats-chart-grid .trend-panel .projection-control{width:100%;min-width:0;min-height:44px}
 #statsRoot .stats-chart-grid .trend-panel .analytics-chart{flex:1}
-#statsRoot .stats-chart-grid .trend-panel .graph-inspect{margin-top:auto}
+#statsRoot .stats-chart-grid .trend-panel .graph-footer{margin-top:auto}
 #statsRoot .analytics-insights .tile-detail{overflow-wrap:anywhere;line-height:1.35}
 @container(max-width:560px){#statsRoot .stats-heading-controls{flex:1 1 100%;width:100%}}
 @container(max-width:275px){#statsRoot .stats-heading-controls{grid-template-columns:1fr}}
@@ -518,6 +518,21 @@ body:is([data-theme-id=current-tour],[data-theme-id=current-oem])[data-theme-bor
 #statsRoot .stats-period{margin:8px 0;padding:9px}
 #statsRoot .stats-hero{margin:8px 0;padding:12px}
 #statsRoot .analytics-hero .hero-distance{font-size:clamp(26px,8cqw,42px);margin:4px 0}
+#statsRoot .stats-hero-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr);gap:8px;align-items:center}
+#statsRoot .stats-hero-distance,#statsRoot .stats-hero-summary{min-width:0}
+#statsRoot .stats-hero-summary{display:grid;justify-items:end;gap:4px;text-align:right}
+#statsRoot .stats-hero-summary .sub{font-size:11px}
+#statsRoot .hero-duration{font-size:clamp(13px,3.8cqw,24px);font-weight:750;line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#statsRoot .analytics-insights .insight-tile{grid-template-columns:minmax(0,1fr) minmax(0,.85fr);align-items:center;gap:8px;padding:9px}
+#statsRoot .insight-main,#statsRoot .insight-context{display:grid;gap:3px;min-width:0}
+#statsRoot .insight-main strong{font-size:clamp(15px,3.8cqw,23px)}
+#statsRoot .insight-context{text-align:right;justify-items:end;align-content:center}
+#statsRoot .insight-context .insight-number{font-size:clamp(17px,4cqw,25px);color:var(--accent);line-height:1.15;overflow-wrap:anywhere}
+#statsRoot .insight-context .tile-detail{line-height:1.2}
+@container(max-width:390px){
+ #statsRoot .stats-hero-top{grid-template-columns:minmax(0,1fr) minmax(0,.85fr)}
+ #statsRoot .analytics-insights{grid-template-columns:1fr}
+}
 #statsRoot .analytics-highlights,#statsRoot .analytics-insights{gap:6px;margin-top:8px}
 #statsRoot .analytics-highlights{grid-template-columns:repeat(4,minmax(0,1fr))}
 #statsRoot .analytics-tile{padding:7px;gap:3px;border-radius:8px}
@@ -536,17 +551,56 @@ body:is([data-theme-id=current-tour],[data-theme-id=current-oem])[data-theme-bor
 #statsRoot .analytics-chart-head .sub{font-size:10px}
 #statsRoot .analytics-chart svg{max-height:142px;width:100%;height:auto;overflow:hidden}
 #statsRoot .graph-gap-key{font-size:10px;color:var(--app-muted);line-height:1.2}
-#statsRoot .graph-inspect{margin:0;gap:4px;flex-wrap:wrap}
-#statsRoot .graph-inspect strong{font-size:12px}
-#statsRoot .graph-inspect .sub{font-size:10px}
-#statsRoot .graph-scrub{width:100%;margin:0;min-height:32px}
+#statsRoot .graph-footer{border-top:1px solid var(--app-line);display:grid;gap:0;align-items:center;padding-top:3px;min-width:0}
+#statsRoot .graph-inspect{margin:0;padding:0;border:0;gap:3px;justify-content:space-between;align-items:baseline;min-width:0}
+#statsRoot .graph-inspect strong{font-size:12px;line-height:1.2;font-variant-numeric:tabular-nums}
+#statsRoot .graph-inspect .sub{font-size:10px;line-height:1.15;overflow-wrap:anywhere}
+#statsRoot .graph-scrub{width:100%;min-width:0;margin:0;padding:0;min-height:34px;height:34px;accent-color:var(--accent)}
+@container(min-width:580px){
+ #statsRoot .graph-footer.has-slider{grid-template-columns:minmax(0,1fr) minmax(64px,1fr);column-gap:6px;min-height:40px}
+ #statsRoot .graph-footer.has-slider .graph-inspect{display:grid;gap:2px;align-content:center}
+ #statsRoot .graph-footer.has-slider .graph-scrub{height:40px;min-height:40px}
+}
 #statsRoot .trip-telemetry .stats-chart:first-child{grid-column:auto}
 #statsRoot .analytics-section{margin:12px 0 5px;font-size:14px}
 #statsRoot .history-heading{margin:10px 0 5px}
 #statsRoot .trip-list{margin:6px 0}
 #statsRoot .trip-day{margin:9px 0 5px;font-size:12px}
-#statsRoot .trip-group{gap:6px}
+#statsRoot .trip-group{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
 #statsRoot .trip-card{padding:9px;gap:4px;border-radius:10px}
+#statsRoot .trip-row-card{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(0,1fr);align-items:stretch;width:100%;gap:10px;text-align:left;white-space:normal;overflow:hidden}
+#statsRoot .trip-row-main{display:grid;gap:8px;min-width:0;align-content:space-between}
+#statsRoot .trip-row-top{display:grid;grid-template-columns:minmax(85px,.85fr) minmax(0,1.5fr);gap:9px;align-items:center}
+#statsRoot .trip-row-distance{display:grid;gap:3px;min-width:0}
+#statsRoot .trip-row-km{font-size:clamp(17px,4.1cqw,27px);font-variant-numeric:tabular-nums;line-height:1.05;overflow-wrap:normal}
+#statsRoot .trip-row-label{color:var(--app-muted);font-size:10px;line-height:1.25}
+#statsRoot .trip-row-duration{font-size:12px;line-height:1.25;color:var(--app-muted)}
+#statsRoot .trip-row-info{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));min-width:0;gap:5px 9px}
+#statsRoot .trip-row-stat{display:grid;gap:2px;min-width:0}
+#statsRoot .trip-row-stat strong{font-size:13px;font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+#statsRoot .trip-row-status{grid-column:1/-1;color:var(--app-muted);font-size:10px;line-height:1.3;overflow-wrap:anywhere}
+#statsRoot .trip-row-status.live{color:var(--accent)}
+#statsRoot .trip-history-route{display:grid;gap:4px;min-width:0}
+#statsRoot .trip-history-line{position:relative;height:9px;margin:0 4px;display:flex;align-items:center;justify-content:space-between}
+#statsRoot .trip-history-line:before{content:'';position:absolute;left:4px;right:4px;top:4px;border-top:1px dashed var(--app-muted);opacity:.6}
+#statsRoot .trip-history-line .route-dot{display:block;position:relative}
+#statsRoot .trip-history-line .route-dot:last-child{border-radius:2px}
+#statsRoot .trip-history-endpoints{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#statsRoot .trip-history-stop{display:grid;gap:2px;min-width:0}
+#statsRoot .trip-history-stop:last-child{text-align:right;justify-items:end}
+#statsRoot .trip-history-stop .route-place{font-size:11px;line-height:1.2}
+#statsRoot .trip-history-stop .route-time{font-size:10px}
+#statsRoot .trip-row-map{position:relative;min-width:0;display:grid;padding:0}
+#statsRoot .trip-row-map .trip-map-slot{height:100%;margin:0;min-height:105px;border-radius:7px;gap:4px;padding:8px}
+#statsRoot .trip-row-map .trip-map-slot .sub{font-size:10px;line-height:1.25}
+@container(max-width:500px){
+ #statsRoot .trip-row-card{grid-template-columns:minmax(0,1fr);gap:7px}
+ #statsRoot .trip-row-map .trip-map-slot{min-height:58px}
+}
+@container(max-width:290px){
+ #statsRoot .trip-row-top{grid-template-columns:1fr}
+ #statsRoot .trip-row-info{gap:4px}
+}
 #statsRoot .trip-card-title{gap:4px;flex-wrap:wrap}
 #statsRoot .trip-card-title strong{font-size:19px}
 #statsRoot .trip-card-meta{font-size:11px;line-height:1.3}
@@ -575,7 +629,7 @@ body:is([data-theme-id=current-tour],[data-theme-id=current-oem])[data-theme-bor
  #statsRoot .stats-chart-grid,#statsRoot .trip-telemetry{grid-template-columns:repeat(3,minmax(0,1fr))}
  #statsRoot .trip-overview{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
  #statsRoot .trip-overview .analytics-highlights{grid-template-columns:repeat(2,minmax(0,1fr))}
- #statsRoot .trip-list.compact .trip-group,#statsRoot .mc-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #statsRoot .mc-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @container (max-width:390px){
  #statsRoot .analytics-highlights{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -1320,7 +1374,7 @@ function drawThemeOptions(){const target=$('themeOptions'),u=cfg.ui,o=u.themeOpt
 function appearance(){for(const e of observedInstruments){e._painted=false;e._renderKey=null}const u=cfg.ui;u.themeOptions=cleanThemes(u.themeOptions);const o=u.themeOptions[u.theme];document.body.dataset.themeId=u.themeId;rememberTheme(u);$('activeThemeName').textContent=themeLibrary[u.themeId].name;for(const k of ['roundness','border','labels','glow','ticks','frame','stripes','italic','graph','glass','aura','hud','shape','spectrum','motion','preset','rim','light','needle','face','digits','texture'])delete document.body.dataset['theme'+k[0].toUpperCase()+k.slice(1)];for(const [k,v] of Object.entries(o))document.body.dataset['theme'+k[0].toUpperCase()+k.slice(1)]=String(v);document.body.classList.toggle('light',u.background==='white');if(window.AutoTelemetryAndroid)window.AutoTelemetryAndroid.setSystemBars(u.background==='white');document.body.classList.toggle('racing',u.theme==='racing');document.body.classList.toggle('futurista',u.theme==='futurista');document.body.classList.toggle('retro',u.theme==='retro');document.body.style.setProperty('--accent',u.accent);document.body.style.setProperty('--secondary',u.secondary);$('background').value=u.background;$('accent').value=u.accent;$('secondary').value=u.secondary;$('accentHex').textContent=u.accent.toUpperCase();$('secondaryHex').textContent=u.secondary.toUpperCase();document.querySelectorAll('[data-theme]').forEach(b=>{b.classList.toggle('active',b.dataset.theme===u.theme);b.setAttribute('aria-pressed',String(b.dataset.theme===u.theme))});if(!projectionMode||projectionFull){drawThemeLibrary();drawThemeOptions();drawThemePreview()}readings()}
 let editing=false;const mq=matchMedia('(orientation:landscape) and (max-height:600px)');
 const routeLabels={dash:'Dashboards',mycar:'My Car',stats:'Statistics',settings:'Settings'};
-const revlineVersion='v0.19.15';
+const revlineVersion='v0.19.16';
 const routeIcons={
  dash:'<path d="M5.6 19a9 9 0 1 1 12.8 0"/><path d="M6.3 13H8M12 6v1.7M17.7 13H16M12 13l4-4.5M9 19h6"/><circle cx="12" cy="13" r="1.5" fill="currentColor" stroke="none"/>',
  mycar:'<path d="M5 10 6.6 5.8a1.8 1.8 0 0 1 1.7-1.2h7.4a1.8 1.8 0 0 1 1.7 1.2L19 10M5 10h14a2 2 0 0 1 2 2v5H3v-5a2 2 0 0 1 2-2ZM5 17v2.5m14-2.5v2.5M6.5 13.5h2m7 0h2M10.5 15h3"/>',
@@ -2037,7 +2091,7 @@ if(hasElectricConsumption(p))rows.push(['Consumo elétrico'+(p==='hev'?' (secund
 if(hasElectric(p))rows.push(['Energia líquida',t.energyUsed==null?'—':round(t.energyUsed,2)+' kWh'],['Energia recuperada',t.energyRegen==null?'—':round(t.energyRegen,2)+' kWh'],['Bateria início / fim',t.socStart==null?'—':round(t.socStart)+'% → '+round(t.socEnd)+'%'],['Temp. máx. bateria',t.maxBatteryTemp==null?'—':round(t.maxBatteryTemp)+' °C'],['Temp. máx. motor elétrico',t.maxMotorTemp==null?'—':round(t.maxMotorTemp)+' °C']);
 rows.push(['Potência máxima',t.maxPower==null?'—':round(t.maxPower)+' kW']);for(const [label,value] of rows){const c=el('div','mc-stat');c.append(el('span','sub',label),el('strong','',value));grid.append(c)}return grid}
 function exportTrips(){exportJsonFile('auto-telemetry-trips.json',{vehicle:cfg.car.name,source:statsSource,trips:filteredTrips()})}
-const mcRoot=$('statsRoot');let selectedTripId=null,tripView='summary',historyView='compact';mcPeriod='all';let mcYear=new Date().getFullYear(),mcAnchor=dateKey(new Date()),mcFrom=mcAnchor,mcTo=mcAnchor,statsLastPaint=0;
+const mcRoot=$('statsRoot');let selectedTripId=null,tripView='summary';mcPeriod='all';let mcYear=new Date().getFullYear(),mcAnchor=dateKey(new Date()),mcFrom=mcAnchor,mcTo=mcAnchor,statsLastPaint=0;
 const statsChartPreferences=new Map();let statsChartPoints=[-1,-1,-1],statsChartContext='';
 function statChartDefaults(car){const metrics=statMetrics(car).map(m=>m[0]);return ['distance','avgSpeed',metrics.includes('fuelAvg')?'fuelAvg':metrics.includes('energyAvg')?'energyAvg':'trips']}
 function normalizeStatChartChoices(car,saved){const allowed=new Set(statMetrics(car).map(m=>m[0])),defaults=statChartDefaults(car);return defaults.map((fallback,i)=>Array.isArray(saved)&&allowed.has(saved[i])?saved[i]:fallback)}
@@ -2082,7 +2136,7 @@ function graphCard(title,unit,points,kind='line',selected=-1,onSelect=null){
  if(selected>=0&&Number.isFinite(points[selected]?.value))s+='<line x1="'+x(selected)+'" x2="'+x(selected)+'" y1="'+T+'" y2="'+(H-B)+'" stroke="var(--accent)" stroke-dasharray="3 4" opacity=".7"/>';
  const indices=[...new Set(Array.from({length:Math.min(3,points.length)},(_,i)=>Math.round(i*(points.length-1)/Math.max(1,Math.min(3,points.length)-1))))];for(const i of indices){const xx=Math.min(W-20,Math.max(L+9,x(i)));s+='<text x="'+xx+'" y="'+(H-8)+'" text-anchor="middle" fill="currentColor" opacity=".8" font-size="10">'+svgEscape(points[i].label)+'</text>'}
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.setAttribute('role','img');svg.setAttribute('aria-label',title+' · '+unit);svg.innerHTML=s;box.append(svg);if(bridges.length)box.append(el('span','graph-gap-key','┄ Intervalo sem dados'));else if(!good.length)box.append(el('span','graph-gap-key','Sem dados registados'));
- if(onSelect){svg.style.cursor='pointer';svg.addEventListener('click',e=>{const rect=svg.getBoundingClientRect();if(!rect.width)return;const pos=(e.clientX-rect.left)/rect.width*W;let closest=0;for(let i=1;i<points.length;i++)if(Math.abs(x(i)-pos)<Math.abs(x(closest)-pos))closest=i;onSelect(closest)});const p=points[selected]||good.at(-1)||points[0],detail=el('div','graph-inspect');detail.append(el('span','sub',p.full),el('strong','',graphNumber(p.value,unit)));box.append(detail);const slider=el('input','graph-scrub');slider.type='range';slider.min='0';slider.max=String(points.length-1);slider.value=String(selected>=0?selected:points.indexOf(p));slider.setAttribute('aria-label','Selecionar ponto do gráfico');slider.addEventListener('input',()=>{const q=points[Number(slider.value)];detail.replaceChildren(el('span','sub',q.full),el('strong','',graphNumber(q.value,unit)))});slider.addEventListener('change',()=>onSelect(Number(slider.value)));if(points.length>1)box.append(slider)}
+ if(onSelect){svg.style.cursor='pointer';svg.addEventListener('click',e=>{const rect=svg.getBoundingClientRect();if(!rect.width)return;const pos=(e.clientX-rect.left)/rect.width*W;let closest=0;for(let i=1;i<points.length;i++)if(Math.abs(x(i)-pos)<Math.abs(x(closest)-pos))closest=i;onSelect(closest)});const p=points[selected]||good.at(-1)||points[0],detail=el('div','graph-inspect'),footer=el('div','graph-footer'+(points.length>1?' has-slider':''));detail.append(el('span','sub',p.full),el('strong','',graphNumber(p.value,unit)));footer.append(detail);const slider=el('input','graph-scrub');slider.type='range';slider.min='0';slider.max=String(points.length-1);slider.value=String(selected>=0?selected:points.indexOf(p));slider.setAttribute('aria-label','Selecionar ponto do gráfico');slider.addEventListener('input',()=>{const q=points[Number(slider.value)];detail.replaceChildren(el('span','sub',q.full),el('strong','',graphNumber(q.value,unit)))});slider.addEventListener('change',()=>onSelect(Number(slider.value)));if(points.length>1)footer.append(slider);box.append(footer)}
  return box
 }
 function trendPanel(ts,bounds,index=0,binned=null){
@@ -2111,24 +2165,60 @@ function averageDistanceComparison(ts,all,period,bounds){
  const previous=tripDistanceMean(previousTrips),delta=current!=null&&previous!=null?current-previous:null;
  return {current,previous,delta,percent:delta!=null&&previous>0?delta*100/previous:null,caption,reference}
 }
+function insightTile(label,value,detail,contextValue,contextLabel){
+ const tile=el('div','analytics-tile insight-tile'),main=el('div','insight-main'),context=el('div','insight-context');
+ main.append(el('span','sub',label),el('strong','',value),el('span','tile-detail',detail));
+ context.append(el('strong','insight-number',contextValue),el('span','tile-detail',contextLabel));
+ tile.append(main,context);return tile
+}
 function statsInsights(ts,all,period,bounds){
  const insights=el('div','analytics-insights'),valid=ts.filter(t=>Number.isFinite(t.distance)&&t.distance>=0);
  const longest=valid.length?valid.reduce((a,b)=>a.distance>=b.distance?a:b):null,rank=distanceHistoryRank(longest,all);
- insights.append(statTile('Maior viagem',longest?round(longest.distance)+' km':'—',rank?'#'+rank.rank+' de '+rank.total+' no histórico · '+statDate(longest.start,true):'Sem viagens no período'));
+ insights.append(insightTile('Maior viagem',longest?round(longest.distance)+' km':'—',longest?statDate(longest.start,true):'Sem viagens no período',rank?'#'+rank.rank:'—',rank?'de '+rank.total+' no histórico':'Sem ranking'));
  const c=averageDistanceComparison(ts,all,period,bounds),signed=(v,unit)=>new Intl.NumberFormat('pt-PT',{maximumFractionDigits:1,minimumFractionDigits:1,signDisplay:'exceptZero'}).format(Math.abs(v)<.05?0:v)+unit;
- let detail=c.current==null?'Sem viagens no período':'Sem dados de comparação';
- if(c.delta!=null){const trend=c.delta>.00001?'↑ ':c.delta<-.00001?'↓ ':'↔ ';detail=trend+(c.percent==null?signed(c.delta,' km'):signed(c.percent,'%'))+' vs. '+c.caption}
- const average=statTile('Distância média por viagem',c.current==null?'—':round(c.current)+' km',detail);
+ let context='—',caption='Sem comparação';
+ if(c.delta!=null){const value=c.percent??c.delta,trend=value>=.05?'↑ ':value<=-.05?'↓ ':'↔ ';context=trend+signed(value,c.percent==null?' km':'%');caption='vs. '+c.caption}
+ const average=insightTile('Distância média por viagem',c.current==null?'—':round(c.current)+' km',c.previous==null?'Média no período':'Antes: '+round(c.previous)+' km',context,caption);
  if(c.previous!=null)average.title='Referência: '+round(c.previous)+' km · '+c.reference;insights.append(average);return insights
 }
 function statTile(label,value,detail,klass=''){const c=el('div','analytics-tile '+klass);c.append(el('span','sub',label),el('strong','',value),el('span','tile-detail',detail));return c}
-function statsHero(t,count,individual=false){const hero=el('div','stats-hero analytics-hero');hero.append(el('p','stats-eyebrow',individual?'DISTÂNCIA DA VIAGEM':'DISTÂNCIA TOTAL · '+count+' '+(count===1?'VIAGEM':'VIAGENS')),el('strong','hero-distance',round(t.distance)+' km'),el('p','sub',individual?statDate(t.start,true)+' · '+dur(t.seconds):dur(t.seconds)+' ligado · '+tripEconomy(t)));const grid=el('div','analytics-highlights');grid.append(statTile('Consumo médio',tripEconomy(t),'Eficiência','efficiency'),statTile('Velocidade máx.',t.observedSeconds?round(t.maxSpeed,0)+' km/h':'—','Pico registado','speed'),statTile('Velocidade média',t.observedSeconds?round(t.distance*3600/t.observedSeconds)+' km/h':'—','Tempo observado','average'),statTile(individual?'Tempo ligado':'Viagens',individual?dur(t.seconds):String(count),individual?'Duração total':'Neste período','time'));hero.append(grid);return hero}
+function statsResourceMetric(t,car){
+ const p=t.powertrain||car.powertrain;
+ return hasFuel(p)?['Combustível total',t.fuelSeconds>0&&Number.isFinite(t.fuel)?round(t.fuel,1)+' L':'—','Consumo registado']:['Energia líquida',Number.isFinite(t.energyUsed)?round(t.energyUsed,1)+' kWh':'—','Energia registada']
+}
+function statsHero(t,count,individual=false){
+ const hero=el('div','stats-hero analytics-hero'),top=el('div','stats-hero-top'),distance=el('div','stats-hero-distance'),summary=el('div','stats-hero-summary');
+ distance.append(el('p','stats-eyebrow',individual?'DISTÂNCIA DA VIAGEM':'DISTÂNCIA TOTAL · '+count+' '+(count===1?'VIAGEM':'VIAGENS')),el('strong','hero-distance',round(t.distance)+' km'));
+ if(individual)summary.append(el('span','sub','Data da viagem'),el('strong','hero-duration',statDate(t.start,true)));
+ else summary.append(el('span','sub','Tempo ligado'),el('strong','hero-duration',dur(t.seconds)));
+ top.append(distance,summary);hero.append(top);
+ const grid=el('div','analytics-highlights'),resource=statsResourceMetric(t,cfg.car);
+ grid.append(statTile('Consumo médio',tripEconomy(t),'Eficiência','efficiency'),statTile('Velocidade máx.',t.observedSeconds?round(t.maxSpeed,0)+' km/h':'—','Pico registado','speed'),statTile('Velocidade média',t.observedSeconds?round(t.distance*3600/t.observedSeconds)+' km/h':'—','Tempo observado','average'),individual?statTile('Tempo ligado',dur(t.seconds),'Duração total','time'):statTile(...resource,'time'));
+ hero.append(grid);return hero
+}
 function tripChart(t,index,label,unit){const data=(t.samplesV2?.length?t.samplesV2:t.samples||[]).filter(p=>Number.isFinite(p[0])).sort((a,b)=>a[0]-b[0]);const points=data.map(p=>({time:p[0],label:Math.floor(p[0]/60)+'m',full:new Date(t.start+p[0]*1000).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+' · '+dur(p[0]),value:Number.isFinite(p[index])?p[index]:null}));if(points.length&&points[0].time>10)points.unshift({time:0,label:'0m',full:'Início sem amostra',value:null});if(points.length&&t.seconds-points.at(-1).time>Math.max(10,points.length>1?(points.at(-1).time-points.at(-2).time)*2:10))points.push({time:t.seconds,label:Math.floor(t.seconds/60)+'m',full:'Fim sem amostra',value:null});return graphCard(label,unit,points)}
 function tripTelemetry(t,full=false){const p=el('div','trip-telemetry'),electric=t.source!=='obd'&&hasElectric(t.powertrain);p.append(tripChart(t,1,'Velocidade','km/h'));if(full||t.samplesV2?.length)p.append(tripChart(t,2,hasFuel(t.powertrain)?'RPM':'RPM motor elétrico','rpm'));if(t.samplesV2?.length){p.append(tripChart(t,3,electric?'Potência da bateria':'Caudal de combustível',electric?'kW':'L/h'));if(electric)p.append(tripChart(t,4,'Estado de carga','%'));if(full)p.append(tripChart(t,5,electric?'Temperatura da bateria':'Temperatura do motor','°C'))}return p}
 function tripStatus(t){return isCurrentTrip(t)?'Em curso':({protected:'Proteção OBD','connection-lost':'Ligação perdida','session-ended':'Sessão terminada','engine-off':'Concluída'})[t.endReason]||'Interrompida'}
 function tripRoute(t,compact=false){const box=el('div','trip-route'+(compact?' compact-route':''));for(const [key,label,time] of [['start','Partida',t.start],['end','Destino',isCurrentTrip(t)?null:t.end]]){const row=el('div','route-stop '+key),dot=el('span','route-dot'),content=el('div','route-stop-content');dot.setAttribute('aria-hidden','true');content.append(el('span','route-label',label),el('strong','route-place',key==='end'&&isCurrentTrip(t)?'Em curso':'Local não registado'));row.append(dot,content,el('span','route-time',Number.isFinite(time)?new Date(time).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'}):'—'));box.append(row)}return box}
 function tripMapSlot(){const box=el('section','trip-map-slot');box.setAttribute('aria-label','Mapa da viagem indisponível');box.append(el('strong','','Percurso'),el('span','sub','Sem dados de localização registados.'));return box}
-function tripCard(t){const b=btn('',()=>{selectedTripId=t.id;tripView='summary';drawMyCar();if(expanded())$('carTools').scrollTop=0;else window.scrollTo(0,0)},'trip-card');const line=el('div','trip-card-title');line.append(el('strong','',round(t.distance)+' km'),el('span','sub',dur(t.seconds)+'  ›'));if(isCurrentTrip(t)){const badge=el('span','trip-live-badge','● VIAGEM EM CURSO');b.append(badge);b.classList.add('trip-in-progress')}b.append(line,tripRoute(t,true),el('p','sub',tripStatus(t)),el('p','trip-card-meta',(t.source==='obd'?'OBD REAL · ':'DEMO · ')+'Máx. '+(t.observedSeconds?round(t.maxSpeed,0)+' km/h':'—')+' · '+tripEconomy(t)));return b}
+function tripHistoryRoute(t){
+ const route=el('div','trip-history-route'),line=el('div','trip-history-line'),endpoints=el('div','trip-history-endpoints');
+ line.setAttribute('aria-hidden','true');line.append(el('span','route-dot'),el('span','route-dot'));
+ for(const [key,label,time] of [['start','Partida',t.start],['end','Destino',isCurrentTrip(t)?null:t.end]]){
+  const stop=el('div','trip-history-stop');stop.append(el('span','route-label',label),el('strong','route-place',key==='end'&&isCurrentTrip(t)?'Em curso':'Local não registado'),el('span','route-time',Number.isFinite(time)?new Date(time).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'}):'—'));endpoints.append(stop)
+ }
+ route.append(line,endpoints);return route
+}
+function tripRowStat(label,value){const tile=el('div','trip-row-stat');tile.append(el('span','trip-row-label',label),el('strong','',value));return tile}
+function tripCard(t){
+ const b=btn('',()=>{selectedTripId=t.id;tripView='summary';drawMyCar();if(expanded())$('carTools').scrollTop=0;else window.scrollTo(0,0)},'trip-card trip-row-card');
+ b.setAttribute('aria-label','Abrir viagem de '+round(t.distance)+' km · '+statDate(t.start,true));
+ const main=el('div','trip-row-main'),top=el('div','trip-row-top'),distance=el('div','trip-row-distance'),info=el('div','trip-row-info'),map=el('div','trip-row-map');
+ distance.append(el('span','trip-row-label','Distância'),el('strong','trip-row-km',round(t.distance)+' km'),el('span','trip-row-duration',dur(t.seconds)));
+ info.append(tripRowStat('Consumo médio',tripEconomy(t)),tripRowStat('Velocidade máx.',t.observedSeconds?round(t.maxSpeed,0)+' km/h':'—'),el('span','trip-row-status'+(isCurrentTrip(t)?' live':''),(t.source==='obd'?'OBD real':'Simulação')+' · '+tripStatus(t)));
+ if(isCurrentTrip(t))b.classList.add('trip-in-progress');
+ top.append(distance,info);main.append(top,tripHistoryRoute(t));map.append(tripMapSlot());b.append(main,map);return b
+}
 function tripEconomy(t){const a=[];if(hasFuel(t.powertrain||cfg.car.powertrain)&&t.fuelSeconds>0&&t.fuelDistance>.01)a.push(fuelText(t.fuel*100/t.fuelDistance,cfg.car.fuelUnit));if(hasElectricConsumption(t.powertrain||cfg.car.powertrain)&&t.energyDistance>.01&&t.energyUsed!=null)a.push(energyText(t.energyUsed*100/t.energyDistance,cfg.car.energyUnit));return a.join(' · ')||'—'}
 function refreshStatisticsView(){const host=expanded()?$('carTools'):null,pos=host?host.scrollTop:window.scrollY;drawMyCar();if(host)host.scrollTop=pos;else window.scrollTo(0,pos)}
 function drivingStatValues(values,car,real,usable,recording){
@@ -2152,7 +2242,7 @@ function drawMyCar(){if(projectionMode&&!projectionFull){drawDrivingStats();retu
 
  selectedTripId=null;const actions=el('div','buttons stats-demo-action');actions.append(btn((demoIgnition?'Desligar ':'Ligar ')+(cfg.car.powertrain==='bev'?'veículo':'motor')+' (demo)',toggleDemoEngine));if(!realMode()&&statsSource==='simulation')root.append(actions);const status=el('p','mc-engine-status'+(demoIgnition?' running':''),statsSource==='obd'?(nativeObdFrame.recording&&obdFrameUsable(nativeObdFrame)?'Sessão OBD em registo · será importada quando terminar':'Registo OBD começa ao detetar movimento; termina ao desligar ou perder a ligação.'):liveTrip?'Veículo ligado · '+dur(liveTrip.seconds):'Registo automático em espera');status.id='mcRecording';root.append(status,periodPicker(all));const bounds=currentBounds(),ts=filterByBounds(all,bounds),a=aggregateTrips(ts);root.append(statsHero(a,ts.length),statisticsChartGroup(ts,bounds));
  root.append(statsInsights(ts,all,mcPeriod,bounds));const extra=el('details','stats-extra');extra.append(el('summary','','Todas as métricas'),metricGrid(a));root.append(extra);
- const row=el('div','row history-heading');row.append(el('h3','','Driving history'),btn(historyView==='list'?'▦ Compact':'☰ List',()=>{historyView=historyView==='list'?'compact':'list';drawMyCar()}));root.append(row);const list=el('div','trip-list '+historyView);root.append(list);if(!ts.length)list.append(el('p','chart-empty',statsSource==='obd'?'Sem viagens OBD neste período. Liga o adaptador e inicia uma sessão real.':'Sem viagens neste período. Escolhe outras datas ou liga o motor de demonstração.'));const grouped=new Map();for(const t of ts){const day=new Date(t.start).toLocaleDateString('pt-PT');if(!grouped.has(day))grouped.set(day,[]);grouped.get(day).push(t)}for(const [day,items] of grouped){const g=aggregateTrips(items);list.append(el('h3','trip-day',day+' · '+round(g.distance)+' km'));const group=el('div','trip-group');for(const t of items)group.append(tripCard(t));list.append(group)}root.append(btn('Exportar viagens',exportTrips))}
+ const row=el('div','row history-heading');row.append(el('h3','','Driving history'));root.append(row);const list=el('div','trip-list trip-history-list');root.append(list);if(!ts.length)list.append(el('p','chart-empty',statsSource==='obd'?'Sem viagens OBD neste período. Liga o adaptador e inicia uma sessão real.':'Sem viagens neste período. Escolhe outras datas ou liga o motor de demonstração.'));const grouped=new Map();for(const t of ts){const day=new Date(t.start).toLocaleDateString('pt-PT');if(!grouped.has(day))grouped.set(day,[]);grouped.get(day).push(t)}for(const [day,items] of grouped){const g=aggregateTrips(items);list.append(el('h3','trip-day',day+' · '+round(g.distance)+' km'));const group=el('div','trip-group');for(const t of items)group.append(tripCard(t));list.append(group)}root.append(btn('Exportar viagens',exportTrips))}
 const garageSlot=$('garagePicker');
 function drawGarage(){garageSlot.replaceChildren();const add=btn('+',addVehicle);add.title='Adicionar veículo';add.setAttribute('aria-label','Adicionar veículo');add.disabled=projectionMode;garageSlot.append(vehiclePicker(),add);}
 const oldDrawProfile=drawProfile;drawProfile=function(){oldDrawProfile();drawGarage();drawMyCar()};
