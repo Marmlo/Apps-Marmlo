@@ -279,7 +279,29 @@ class StudioCarFragment : CarFragment() {
         fun editStatus(): String = StudioEditQueue.status(context)
 
         @JavascriptInterface
-        fun readSnapshot(): String = StudioProjection.read(context)
+        fun readSnapshot(): String = runCatching {
+            val raw=StudioProjection.read(context)
+            if(raw.isBlank())return@runCatching ""
+            val snap=org.json.JSONObject(raw)
+            if(!parking.allowed()) {
+                snap.remove("studio");snap.remove("history")
+            } else if(!StudioProjection.fullUiEnabled(context)) {
+                // Older phone snapshots may have a full Studio payload but no separate history.
+                if(!snap.has("history")) {
+                    val studio=snap.optJSONObject("studio")
+                    val slots=studio?.optJSONArray("slots")
+                    if(studio!=null&&slots!=null)for(i in 0 until slots.length()) {
+                        val slot=slots.optJSONObject(i)?:continue
+                        if(slot.optString("id")!=studio.optString("activeId"))continue
+                        val trips=slot.optJSONObject("data")?.optJSONArray("trips")?:break
+                        snap.put("history",org.json.JSONObject().put("trips",trips).put("name",slot.optString("name")))
+                        break
+                    }
+                }
+                snap.remove("studio")
+            }
+            snap.toString()
+        }.getOrDefault("")
 
         @JavascriptInterface
         fun obdSnapshot(): String = StudioParking.mergeHostFuel(ObdRuntime.read(context))
