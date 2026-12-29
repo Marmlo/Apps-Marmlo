@@ -739,7 +739,7 @@ body.projection.projection-narrow #carStage{visibility:hidden;pointer-events:non
 @media(max-height:235px){#projectionCompactPanel{gap:4px;padding:6px}#projectionCompactPanel .compact-options button{min-height:48px;gap:3px}#projectionCompactPanel svg{max-height:22px}#projectionCompactPanel .compact-note{font-size:10px;min-height:1.3em}}
 body.projection:not(.projection-full) #mycar .garage-actions{display:none!important}
 body.projection:not(.projection-full) #garageStage .photo-placeholder span{display:none}
-body.projection:not(.projection-history)[data-view=stats] #carTools{padding:10px!important;overflow:hidden!important}
+body.projection.projection-glance-only[data-view=stats] #carTools{padding:10px!important;overflow:hidden!important}
 .driving-statistics{display:grid;grid-template-rows:auto minmax(0,1fr);height:100%;min-height:0;gap:10px;overflow:hidden}
 .driving-statistics-head{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--text);font-size:clamp(12px,1.8vw,22px);font-weight:700}
 .driving-statistics-head span:last-child{font-size:12px;color:var(--muted);text-align:right}
@@ -747,7 +747,7 @@ body.projection:not(.projection-history)[data-view=stats] #carTools{padding:10px
 .driving-statistics-grid>div{display:flex;flex-direction:column;justify-content:center;min-height:0;min-width:0;padding:clamp(8px,1.7vw,18px);background:var(--tile);border:1px solid var(--line);border-radius:12px;gap:5px;overflow:hidden}
 .driving-statistics-grid span{font-size:clamp(12px,1.6vw,19px);color:var(--muted);overflow-wrap:anywhere}
 .driving-statistics-grid strong{font-size:clamp(20px,4vw,48px);font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--text);line-height:1.1}
-body.projection:not(.projection-history)[data-view=stats] #stats,body.projection:not(.projection-history)[data-view=stats] #statsRoot{height:100%;min-height:0;margin:0!important;padding:0!important;overflow:hidden}
+body.projection.projection-glance-only[data-view=stats] #stats,body.projection.projection-glance-only[data-view=stats] #statsRoot{height:100%;min-height:0;margin:0!important;padding:0!important;overflow:hidden}
 .scan-inventory{margin-top:12px}.scan-pid-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin-top:8px}.scan-pid-row{display:flex;flex-direction:column;gap:4px;padding:8px;border:1px solid var(--line,#444);border-radius:8px;min-width:0}.scan-pid-raw{font-size:.75rem;overflow-wrap:anywhere;opacity:.8}
 
 #statsRoot .trip-row-card{border:1px solid var(--app-line);background:var(--app-panel)}
@@ -829,7 +829,7 @@ body.projection:not(.projection-history)[data-view=stats] #stats,body.projection
 'use strict';
 const $=id=>document.getElementById(id);
 const projectionMode=!!window.AutoTelemetryProjection;
-let projectionFull=false,projectionHistory=false,projectionGlance=null; // Detailed history and editing remain parking-gated.
+let projectionFull=false,projectionHistory=false,projectionHostUnrestricted=false,projectionGlance=null,projectionOverview=null; // Detailed history and editing remain parking-gated.
 if(projectionMode){document.documentElement.classList.add('projection-root');document.body.classList.add('projection','preview-only')}
 if(projectionFull)document.body.classList.add('projection-full');
 let nativeObdFrame={mode:'demo'},lastObdKey='',statsSource='simulation',lastTripQueue=null,obdPendingMessage='',activeObdTrip=null,activeObdKey='';
@@ -1078,10 +1078,29 @@ function makeProjectionGlance(trips){
 function cleanProjectionGlance(raw){
  const result={};for(const key of ['obd','simulation']){const v=raw?.[key];if(!v||!Number.isInteger(v.count)||v.count<0||!Number.isFinite(v.distance)||v.distance<0)continue;result[key]={count:v.count,distance:v.distance,recent:(Array.isArray(v.recent)?v.recent:[]).slice(0,3).filter(t=>Number.isFinite(t?.start)&&t.start>0&&Number.isFinite(t.distance)&&t.distance>=0).map(t=>({start:t.start,distance:t.distance,seconds:Number.isFinite(t.seconds)&&t.seconds>=0?t.seconds:null}))}}return result
 }
+// Keep the same Statistics layout from summarized trips on the head unit, without exposing raw GPS or samples.
+function makeProjectionOverview(trips){
+ const keys=['id','start','end','source','endReason','powertrain','seconds','observedSeconds','distance','movingSeconds','fuel','fuelSeconds','fuelDistance','rpmSum','rpmSeconds','maxSpeed','maxCoolant','maxPower','energyUsed','energyRegen','energySeconds','energyDistance','socStart','socEnd','maxBatteryTemp','maxMotorTemp'];
+ return (Array.isArray(trips)?trips:[]).flatMap(t=>{
+  const c=cleanTrip(t);if(!c)return [];
+  const summary=Object.fromEntries(keys.map(k=>[k,c[k]]));
+  summary.overviewStart=c.startLocation?.locality||'';summary.overviewEnd=c.endLocation?.locality||'';summary.overviewHasRoute=!!c.routePoints?.length;
+  return [summary]
+ })
+}
+function cleanProjectionOverview(raw){
+ if(!Array.isArray(raw))return null;
+ return raw.flatMap(t=>{
+  if(!t||typeof t!=='object')return [];
+  // Ignore any injected samples or coordinates even if an old snapshot accidentally contains them.
+  const c=cleanTrip({...t,samples:[],samplesV2:[],routePoints:[],startLocation:null,endLocation:null});if(!c)return [];
+  c.overviewStart=typeof t.overviewStart==='string'?t.overviewStart.slice(0,100):'';c.overviewEnd=typeof t.overviewEnd==='string'?t.overviewEnd.slice(0,100):'';c.overviewHasRoute=t.overviewHasRoute===true;return [c]
+ })
+}
 function publishProjection(slots,id){
  if(!window.AutoTelemetryAndroid)return false;
  const data=slots.find(s=>s.id===id)?.data;if(!data)return false;
- const base={version:1,identity:id+':'+data.vehicleId,config:projectionConfig(data),glance:makeProjectionGlance(data.trips)};
+ const base={version:1,identity:id+':'+data.vehicleId,config:projectionConfig(data),glance:makeProjectionGlance(data.trips),overview:makeProjectionOverview(data.trips)};
  let full=false;try{full=window.AutoTelemetryAndroid.fullUiEnabled()}catch(e){}
  const history={trips:data.trips||[],name:slots.find(s=>s.id===id)?.name||'Save ativa'};
  const envelope=full?{...base,studio:{version:1,activeId:id,slots:slots.map(s=>({id:s.id,name:s.name,kind:s.kind,data:projectionConfig(s.data,true)}))}}:{...base,history};
@@ -1092,6 +1111,7 @@ function publishProjection(slots,id){
   if(window.AutoTelemetryAndroid.publishProjection(json)){lastProjectionPublished=json;report(full?'Studio sincronizado':'Dashboard Android Auto sincronizado');return true}
   else if(full&&window.AutoTelemetryAndroid.publishProjection(JSON.stringify({...base,history,studioUnavailable:true}))){lastProjectionPublished=json;report('Dashboard e histórico do veículo sincronizados; cópia completa demasiado grande.');return true}
   else if(window.AutoTelemetryAndroid.publishProjection(JSON.stringify({...base,studioUnavailable:true}))){lastProjectionPublished=json;report('Dashboard e resumo sincronizados; histórico detalhado demasiado grande.');return true}
+  else if(window.AutoTelemetryAndroid.publishProjection(JSON.stringify({...base,overview:undefined,studioUnavailable:true}))){lastProjectionPublished=json;report('Dashboard e últimas viagens sincronizados; histórico demasiado grande.');return true}
   else report('Falha ao sincronizar Android Auto')
  }catch(e){report('Falha ao sincronizar Android Auto')}
  return false
@@ -1249,7 +1269,7 @@ function projectionChoices(select){
  return Array.from(select.options).filter(o=>!o.disabled&&!o.hidden&&!(o.parentElement?.tagName==='OPTGROUP'&&o.parentElement.disabled)).map(o=>({value:o.value,label:o.textContent||o.label,selected:o.selected}))
 }
 function projectionControl(source){
- if(!source||source._projectionProxy||!source.parentNode||!projectionFull&&!(projectionHistory&&source.closest?.('#statsRoot')))return;
+ if(!source||source._projectionProxy||!source.parentNode||!projectionFull&&!(projectionMode&&source.closest?.('#statsRoot')&&(projectionHostUnrestricted||source.tagName==='SELECT')))return;
  const isSelect=source.tagName==='SELECT',mode=isSelect?'select':source.type;
  if(!['select','text','date','color'].includes(mode))return;
  const label=()=>source.getAttribute('aria-label')||source.labels?.[0]?.textContent?.trim()||source.id||'Selecionar';
@@ -1273,7 +1293,7 @@ function projectionControl(source){
  const observer=new MutationObserver(refresh);observer.observe(source,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['disabled','selected','label','value','hidden']});
  refresh()
 }
-function installProjectionControls(root=document){if(!projectionFull&&!projectionHistory)return;for(const control of root.querySelectorAll('select,input[type=text],input[type=date],input[type=color]'))projectionControl(control)}
+function installProjectionControls(root=document){if(!projectionFull&&!projectionMode)return;for(const control of root.querySelectorAll('select,input[type=text],input[type=date],input[type=color]'))projectionControl(control)}
 function move(a,i,d){const j=i+d;if(j>=0&&j<a.length)[a[i],a[j]]=[a[j],a[i]]}
 function selectField(label,options,value,fn){const w=el('div','field'),l=el('label','',label),s=el('select');s.setAttribute('aria-label',label);for(const [v,t] of options){const o=el('option','',t);o.value=v;s.append(o)}s.value=value;s.onchange=()=>fn(s.value);w.append(l,s);projectionControl(s);return w}
 
@@ -1472,7 +1492,7 @@ function drawThemeOptions(){const target=$('themeOptions'),u=cfg.ui,o=u.themeOpt
 function appearance(){for(const e of observedInstruments){e._painted=false;e._renderKey=null}const u=cfg.ui;u.themeOptions=cleanThemes(u.themeOptions);const o=u.themeOptions[u.theme];document.body.dataset.themeId=u.themeId;rememberTheme(u);$('activeThemeName').textContent=themeLibrary[u.themeId].name;for(const k of ['roundness','border','labels','glow','ticks','frame','stripes','italic','graph','glass','aura','hud','shape','spectrum','motion','preset','rim','light','needle','face','digits','texture'])delete document.body.dataset['theme'+k[0].toUpperCase()+k.slice(1)];for(const [k,v] of Object.entries(o))document.body.dataset['theme'+k[0].toUpperCase()+k.slice(1)]=String(v);document.body.classList.toggle('light',u.background==='white');if(window.AutoTelemetryAndroid)window.AutoTelemetryAndroid.setSystemBars(u.background==='white');document.body.classList.toggle('racing',u.theme==='racing');document.body.classList.toggle('futurista',u.theme==='futurista');document.body.classList.toggle('retro',u.theme==='retro');document.body.style.setProperty('--accent',u.accent);document.body.style.setProperty('--secondary',u.secondary);$('background').value=u.background;$('accent').value=u.accent;$('secondary').value=u.secondary;$('accentHex').textContent=u.accent.toUpperCase();$('secondaryHex').textContent=u.secondary.toUpperCase();document.querySelectorAll('[data-theme]').forEach(b=>{b.classList.toggle('active',b.dataset.theme===u.theme);b.setAttribute('aria-pressed',String(b.dataset.theme===u.theme))});if(!projectionMode||projectionFull){drawThemeLibrary();drawThemeOptions();drawThemePreview()}readings()}
 let editing=false;const mq=matchMedia('(orientation:landscape) and (max-height:600px)');
 const routeLabels={dash:'Dashboards',mycar:'My Car',stats:'Statistics',settings:'Settings'};
-const revlineVersion='v0.20.5';
+const revlineVersion='v0.20.6';
 const routeIcons={
  dash:'<path d="M5.6 19a9 9 0 1 1 12.8 0"/><path d="M6.3 13H8M12 6v1.7M17.7 13H16M12 13l4-4.5M9 19h6"/><circle cx="12" cy="13" r="1.5" fill="currentColor" stroke="none"/>',
  mycar:'<path d="M5 10 6.6 5.8a1.8 1.8 0 0 1 1.7-1.2h7.4a1.8 1.8 0 0 1 1.7 1.2L19 10M5 10h14a2 2 0 0 1 2 2v5H3v-5a2 2 0 0 1 2-2ZM5 17v2.5m14-2.5v2.5M6.5 13.5h2m7 0h2M10.5 15h3"/>',
@@ -1905,25 +1925,28 @@ function projectionPhoneOnly(){if(!projectionMode)return true;studioAlert('Gere 
 function obdContextAllowed(){if(!projectionMode&&realMode()&&['connecting','connected'].includes(nativeObdFrame.state)){studioAlert('Desliga a sessão OBD antes de alterar a save, o veículo ou a motorização.');return false}return true}
 function parkingUiAllowed(enabled,host){return enabled===true&&host?.parked===true}
 function parkingHistoryAllowed(host){return host?.parked===true}
+function hostStatsInteractionAllowed(host){return host?.parked===true||host?.available===true&&host?.drivingKnown===true&&host?.unrestricted===true}
 function projectionRouteAllowed(route,parked){return ['dash','mycar','stats'].includes(route)||route==='settings'&&parked===true}
 function refreshParkingUi(){
  if(!projectionMode)return;
- let parked=false,historyAllowed=false,host={};try{const bridge=window.AutoTelemetryProjection;host=JSON.parse(bridge.parkingStatus());historyAllowed=parkingHistoryAllowed(host);parked=parkingUiAllowed(bridge.fullUiEnabled(),host)}catch(e){}
- const s=$('projectionParkingLabel');if(s)setText(s,parked?'PARKED · Studio':!host.available||!host.drivingKnown?'HOST STATUS UNKNOWN':!host.unrestricted?'DRIVING':!host.brakeKnown?'BRAKE UNKNOWN':!host.brake?'PARKING BRAKE · LOCKED':host.parked?'PARKED · History':'OBD STATE · LOCKED');
+ let parked=false,historyAllowed=false,hostUnrestricted=false,host={};try{const bridge=window.AutoTelemetryProjection;host=JSON.parse(bridge.parkingStatus());historyAllowed=parkingHistoryAllowed(host);hostUnrestricted=hostStatsInteractionAllowed(host);parked=parkingUiAllowed(bridge.fullUiEnabled(),host)}catch(e){}
+ const s=$('projectionParkingLabel');if(s)setText(s,parked?'PARKED · Studio':!host.available||!host.drivingKnown?'HOST STATUS UNKNOWN':!host.unrestricted?'DRIVING':!host.brakeKnown?'BRAKE UNKNOWN':!host.brake?'PARKING BRAKE · LOCKED':host.parked?'PARKED · History':'STUDIO · READ ONLY');
  for(const b of $('carNav').querySelectorAll('button')){b.disabled=!projectionRouteAllowed(b.dataset.route,parked);b.title=b.disabled?routeLabels[b.dataset.route]+' · Disponível quando estacionado e confirmado pelo Android Auto':routeLabels[b.dataset.route]}
- if(parked===projectionFull&&historyAllowed===projectionHistory)return;
+ if(parked===projectionFull&&historyAllowed===projectionHistory){if(projectionHostUnrestricted!==hostUnrestricted){projectionHostUnrestricted=hostUnrestricted;if(!hostUnrestricted){document.querySelector('.projection-dialog')?._projectionClose?.();}if(view==='stats')refreshStatisticsView()}return}
+ const previousTrip=view==='stats'?selectedTripId:null,previousTripView=tripView,previousScroll=expanded()?$('carTools').scrollTop:window.scrollY;
  if(!parked){
   finishGarageEdit(false);closeGarageDetails();stopGarageViewer();garageOverride=null;clearHold();cancelDrag();document.querySelector('.projection-dialog')?._projectionClose?.();projectionDirty=false;projectionOverride=null;editing=false;cleanPreview=false;selectedBlock=null;placement=null;selectedTripId=null;closeOverlay(false);
   // Never leave the stationary copy (photos, raw history or other vehicles) available after the lock.
   cfg=normalize(projectionConfig(cfg));const activeSlot=saveSlots.find(slot=>slot.id===activeSaveId);saveSlots=[{...(activeSlot||{id:activeSaveId,name:'Projection',kind:'personal'}),data:cfg}];
  }
- projectionFull=parked;projectionHistory=historyAllowed;
- if(!historyAllowed){activeObdTrip=null;activeObdKey='';tripMapSelected=0}
+ projectionFull=parked;projectionHistory=historyAllowed;projectionHostUnrestricted=hostUnrestricted;
+ if(!historyAllowed){activeObdTrip=null;activeObdKey='';tripMapSelected=0;}
  document.body.classList.toggle('projection-history',historyAllowed);document.body.classList.toggle('projection-full',parked);
  if(!projectionRouteAllowed(view,parked))show('dash');
  updateProjection(true);
  if(historyAllowed){statsSource=realMode()?'obd':'simulation';installProjectionControls();if(parked)drawProfile()}
  show(view);
+ if(view==='stats'){if(previousTrip&&allStatTrips().some(t=>t.id===previousTrip)){selectedTripId=previousTrip;tripView=previousTripView==='map'&&!historyAllowed?'summary':previousTripView;drawMyCar()}if(expanded())$('carTools').scrollTop=previousScroll;else window.scrollTo(0,previousScroll)}
 }
 let lastVehicleInfoKey='',vehicleInfoMessage='';
 function pollVehicleInfo(frame){
@@ -2183,7 +2206,7 @@ function periodBounds(period,anchor,from,to,all,now=new Date()){
  return {start:+start,end:+end}
 }
 function withCurrentTrip(trips,source,current){const list=trips.filter(t=>t.source===source&&t.id!==current?.id);if(current&&current.source===source)list.push(current);return list}
-function allStatTrips(){const live=statsSource==='obd'&&activeObdTrip?.identity===obdIdentity()?activeObdTrip.trip:statsSource==='simulation'?liveTrip:null;return withCurrentTrip(cfg.trips,statsSource,live)}
+function allStatTrips(){const trips=projectionMode&&!projectionHistory?(projectionOverview||[]):cfg.trips;const live=statsSource==='obd'&&activeObdTrip?.identity===obdIdentity()?activeObdTrip.trip:statsSource==='simulation'?liveTrip:null;return withCurrentTrip(trips,statsSource,live)}
 function isCurrentTrip(t){return t.id===liveTrip?.id||activeObdTrip?.identity===obdIdentity()&&t.id===activeObdTrip.trip?.id}
 function currentBounds(){return periodBounds(mcPeriod,mcAnchor,mcFrom,mcTo,allStatTrips())}
 function filterByBounds(ts,b){return ts.filter(t=>t.start>=b.start&&t.start<b.end).sort((a,b)=>b.start-a.start)}
@@ -2233,11 +2256,11 @@ function chooseStatChart(index,metric){if(!Number.isInteger(index)||index<0||ind
 function vehiclePicker(){const w=el('div','stats-vehicle'),s=el('select');s.setAttribute('aria-label','Veículo');for(const v of [{vehicleId:cfg.vehicleId,car:cfg.car},...cfg.garage]){const o=el('option','',v.car.name||'My Car');o.value=v.vehicleId;s.append(o)}s.value=cfg.vehicleId;s.disabled=projectionMode;s.onchange=()=>{selectedTripId=null;switchVehicle(s.value)};w.append(el('span','sub','VEHICLE'),s);projectionControl(s);return w}
 
 function statsHistorySourcePicker(){return selectField('Origem dos dados',[['obd','OBD real'],['simulation','Simulação']],statsSource,v=>{if(!['obd','simulation'].includes(v)||v===statsSource)return;statsSource=v;selectedTripId=null;resetStatChartPoints();drawMyCar()})}
-function choosePeriod(p){const b=currentBounds();mcPeriod=p;resetStatChartPoints();if(p==='custom'){mcFrom=dateKey(b.start);mcTo=dateKey(plusDays(new Date(b.end),-1))}else mcAnchor=dateKey(new Date());drawMyCar()}
+function choosePeriod(p){if(p==='custom'&&projectionMode&&!projectionHostUnrestricted)return;const b=currentBounds();mcPeriod=p;resetStatChartPoints();if(p==='custom'){mcFrom=dateKey(b.start);mcTo=dateKey(plusDays(new Date(b.end),-1))}else mcAnchor=dateKey(new Date());drawMyCar()}
 function movePeriod(n){const b=currentBounds(),d=new Date(b.start);if(mcPeriod==='day')d.setDate(d.getDate()+n);else if(mcPeriod==='week')d.setDate(d.getDate()+7*n);else if(mcPeriod==='month')d.setMonth(d.getMonth()+n);else if(mcPeriod==='year')d.setFullYear(d.getFullYear()+n);mcAnchor=dateKey(d);resetStatChartPoints();drawMyCar()}
-function periodPicker(all){const box=el('div','stats-period'),top=el('div','stats-eyebrow','PERÍODO DE ANÁLISE'),filters=el('div','stats-tabs period-tabs');box.append(top);for(const [id,label] of [['day','Dia'],['week','Semana'],['month','Mês'],['year','Ano'],['all','Tudo'],['custom','Datas']]){const b=btn(label,()=>choosePeriod(id),mcPeriod===id?'active':'');b.setAttribute('aria-pressed',String(mcPeriod===id));filters.append(b)}box.append(filters);const bounds=currentBounds(),range=el('div','period-range'),label=el('strong','',periodHeading(mcPeriod,bounds));
+function periodPicker(all){const box=el('div','stats-period'),top=el('div','stats-eyebrow','PERÍODO DE ANÁLISE'),filters=el('div','stats-tabs period-tabs');box.append(top);for(const [id,label] of [['day','Dia'],['week','Semana'],['month','Mês'],['year','Ano'],['all','Tudo'],['custom','Datas']]){const b=btn(label,()=>choosePeriod(id),mcPeriod===id?'active':'');b.setAttribute('aria-pressed',String(mcPeriod===id));b.disabled=id==='custom'&&projectionMode&&!projectionHostUnrestricted;filters.append(b)}box.append(filters);const bounds=currentBounds(),range=el('div','period-range'),label=el('strong','',periodHeading(mcPeriod,bounds));
  if(!['all','custom'].includes(mcPeriod)){const prev=btn('‹',()=>movePeriod(-1)),next=btn('›',()=>movePeriod(1));prev.setAttribute('aria-label','Período anterior');next.setAttribute('aria-label','Período seguinte');range.append(prev,label,next)}else range.append(label);box.append(range);if(mcPeriod==='week')box.append(el('p','period-caption',statDate(bounds.start,true)+' – '+statDate(plusDays(new Date(bounds.end),-1),true)));
- if(mcPeriod==='custom'){const fields=el('div','period-dates'),inputs=[];for(const [name,value] of [['De',mcFrom],['Até',mcTo]]){const f=el('label','period-field'),i=el('input');i.type='date';i.value=value;i.setAttribute('aria-label',name);f.append(el('span','sub',name),i);fields.append(f);projectionControl(i);inputs.push(i)}const error=el('p','period-error');const apply=btn('Aplicar período',()=>{const a=localDate(inputs[0].value),b=localDate(inputs[1].value);if(!a||!b||+a>+b){error.textContent='Seleciona duas datas válidas, com início anterior ou igual ao fim.';return}mcFrom=inputs[0].value;mcTo=inputs[1].value;resetStatChartPoints();drawMyCar()},'primary');box.append(fields,apply,error)}
+ if(mcPeriod==='custom'){const fields=el('div','period-dates'),inputs=[];for(const [name,value] of [['De',mcFrom],['Até',mcTo]]){const f=el('label','period-field'),i=el('input');i.type='date';i.value=value;i.disabled=projectionMode&&!projectionHostUnrestricted;i.setAttribute('aria-label',name);f.append(el('span','sub',name),i);fields.append(f);projectionControl(i);inputs.push(i)}const error=el('p','period-error');const apply=btn('Aplicar período',()=>{const a=localDate(inputs[0].value),b=localDate(inputs[1].value);if(!a||!b||+a>+b){error.textContent='Seleciona duas datas válidas, com início anterior ou igual ao fim.';return}mcFrom=inputs[0].value;mcTo=inputs[1].value;resetStatChartPoints();drawMyCar()},'primary');apply.disabled=projectionMode&&!projectionHostUnrestricted;box.append(fields,apply,error)}
  if(['month','week','year'].includes(mcPeriod)){
  const d=new Date(bounds.start),w=isoWeek(d),year=mcPeriod==='week'?w.year:d.getFullYear(),yearFor=v=>mcPeriod==='week'?isoWeek(v).year:new Date(v).getFullYear(),years=[...new Set([yearFor(new Date()),year,...all.map(t=>yearFor(t.start))])].sort((a,b)=>b-a),row=el('div','period-direct');
  const changeYear=v=>{const y=Number(v);mcAnchor=mcPeriod==='week'?dateKey(weekMonday(y,Math.min(w.week,weeksInYear(y)))):String(y).padStart(4,'0')+'-'+String(mcPeriod==='month'?d.getMonth()+1:1).padStart(2,'0')+'-01';resetStatChartPoints();drawMyCar()};
@@ -2270,7 +2293,7 @@ function trendPanel(ts,bounds,index=0,binned=null){
  const panel=el('div','trend-panel');panel.dataset.chartSlot=String(index);const metrics=statMetrics(cfg.car),metric=statChartChoices()[index],meta=metrics.find(m=>m[0]===metric),{bins}=binned||statsBins(ts,bounds),points=bins.map(b=>({...b,value:recordedMetric(b,metric,cfg.car)}));
  const picker=selectField('Indicador '+(index+1),metrics.map(m=>[m[0],m[1]]),metric,v=>{chooseStatChart(index,v);panel.replaceWith(trendPanel(filteredTrips(),currentBounds(),index))});picker.querySelector('label').textContent='Indicador';panel.append(picker);
  const point=statsChartPoints[index],chosen=point>=0?Math.min(point,points.length-1):-1;
- panel.append(graphCard(meta[1],meta[2],points,meta[3],chosen,i=>{statsChartPoints[index]=i;panel.replaceWith(trendPanel(filteredTrips(),currentBounds(),index))}));return panel
+ panel.append(graphCard(meta[1],meta[2],points,meta[3],chosen,projectionMode&&!projectionHostUnrestricted?null:i=>{statsChartPoints[index]=i;panel.replaceWith(trendPanel(filteredTrips(),currentBounds(),index))}));return panel
 }
 function statisticsChartGroup(ts,bounds){const group=el('section','stats-chart-group'),binned=statsBins(ts,bounds),grid=el('div','stats-chart-grid');group.append(el('div','stats-eyebrow stats-evolution-title','EVOLUÇÃO · '+({day:'DIÁRIA',week:'SEMANAL',month:'MENSAL',year:'ANUAL'}[binned.mode])));for(let i=0;i<3;i++)grid.append(trendPanel(ts,bounds,i,binned));group.append(grid);return group}
 function previousStatsBounds(period,bounds){
@@ -2327,7 +2350,7 @@ function tripChartPoints(t,index){const data=(t.samplesV2?.length?t.samplesV2:t.
 function tripChart(t,index,label,unit){return graphCard(label,unit,tripChartPoints(t,index))}
 function tripTelemetry(t,full=false){const p=el('div','trip-telemetry'),electric=t.source!=='obd'&&hasElectric(t.powertrain);p.append(tripChart(t,1,'Velocidade','km/h'));if(full||t.samplesV2?.length)p.append(tripChart(t,2,hasFuel(t.powertrain)?'RPM':'RPM motor elétrico','rpm'));if(t.samplesV2?.length){p.append(tripChart(t,3,electric?'Potência da bateria':'Caudal de combustível',electric?'kW':'L/h'));if(electric)p.append(tripChart(t,4,'Estado de carga','%'));if(full)p.append(tripChart(t,5,electric?'Temperatura da bateria':'Temperatura do motor','°C'))}return p}
 function tripStatus(t){return isCurrentTrip(t)?'Em curso':({protected:'Proteção OBD','connection-lost':'Ligação perdida','session-ended':'Sessão terminada','engine-off':'Concluída'})[t.endReason]||'Interrompida'}
-function tripEndpoint(t,key){const end=key==='end',p=end?t.endLocation:t.startLocation;if(end&&isCurrentTrip(t))return ['Destino','Em curso',null];const label=end?(p&&(p.confirmed!==true||t.endReason==='interrupted'||t.endReason==='checkpoint')?'Última localização':'Destino'):'Partida';if(!p)return [label,'Local não registado',end?t.end:t.start];const approx=p.accuracy>100||(!end&&Math.abs(p.timestamp-t.start)>5000);const place=p.locality||(p.latitude.toFixed(3)+', '+p.longitude.toFixed(3));return [label,(approx?'≈ ':'')+place,p.timestamp]}
+function tripEndpoint(t,key){const end=key==='end',p=end?t.endLocation:t.startLocation;if(end&&isCurrentTrip(t))return ['Destino','Em curso',null];const label=end?(p&&(p.confirmed!==true||t.endReason==='interrupted'||t.endReason==='checkpoint')?'Última localização':'Destino'):'Partida';if(!p)return [label,(end?t.overviewEnd:t.overviewStart)||'Local não registado',end?t.end:t.start];const approx=p.accuracy>100||(!end&&Math.abs(p.timestamp-t.start)>5000);const place=p.locality||(p.latitude.toFixed(3)+', '+p.longitude.toFixed(3));return [label,(approx?'≈ ':'')+place,p.timestamp]}
 function tripRoute(t,compact=false){const box=el('div','trip-route'+(compact?' compact-route':''));for(const key of ['start','end']){const [label,place,time]=tripEndpoint(t,key);const row=el('div','route-stop '+key),dot=el('span','route-dot'),content=el('div','route-stop-content');dot.setAttribute('aria-hidden','true');content.append(el('span','route-label',label),el('strong','route-place',place));row.append(dot,content,el('span','route-time',Number.isFinite(time)?new Date(time).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'}):'—'));box.append(row)}return box}
 function routeTimeLabel(t,ms){return new Date(ms).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+' · '+dur(Math.max(0,(ms-t.start)/1000))}
 function mapMedianInterval(times){const ds=times.slice(1).map((v,i)=>v-times[i]).filter(v=>v>0).sort((a,b)=>a-b);return ds.length?ds[Math.floor(ds.length/2)]:0}
@@ -2385,7 +2408,7 @@ function tripMapSlot(t){
  const data=tripMapData(t),p=mapProjectData(data),box=data.complete?btn('',()=>openTripMap(t),'trip-map-slot map-open'):el('section','trip-map-slot map-unavailable');
  const count=data.endpoints.filter(Boolean).length;box.setAttribute('aria-label',data.complete?'Abrir análise do percurso':'Percurso indisponível');
  if(p.points.length){box.append(mapSvg(data,p,mapCamera(p.points,320,170)),el('span','map-preview-label',data.complete?'Ver percurso ›':count+' de 2 localizações · sem percurso completo'))}
- else box.append(el('strong','','Percurso'),el('span','sub','Sem dados de localização registados.'));
+ else box.append(el('strong','','Percurso'),el('span','sub',t.overviewHasRoute?'Percurso guardado · análise quando estacionado':'Sem dados de localização registados.'));
  return box
 }
 function tripMapDetail(t){
@@ -2457,12 +2480,12 @@ function drawDrivingStats(){
  if(!g?.recent?.length)recent.append(el('span','sub',g?'Sem viagens registadas':'Histórico indisponível'));hist.append(recent);
  panel.append(head,grid,hist);mcRoot.append(panel);updateDrivingStats()
 }
-function drawMyCar(){if(projectionMode&&!projectionHistory){drawDrivingStats();return}mcRoot.replaceChildren();let root=mcRoot;const all=allStatTrips(),selected=all.find(t=>t.id===selectedTripId);root.classList.toggle('trip-detail-view',!!selected);
+function drawMyCar(){if(projectionMode&&!projectionHistory&&projectionOverview===null){drawDrivingStats();return}mcRoot.replaceChildren();let root=mcRoot;const all=allStatTrips(),selected=all.find(t=>t.id===selectedTripId);root.classList.toggle('trip-detail-view',!!selected);
  if(selected){
   if(tripView!=='data'&&(tripView!=='map'||!tripMapData(selected).complete))tripView='summary';
   const heading=el('div','stats-head trip-detail-head'),back=btn('‹',()=>{selectedTripId=null;drawMyCar()},'trip-back'),title=el('div','trip-detail-title');back.setAttribute('aria-label','Voltar ao histórico');title.append(el('h2','','Trip details'),el('p','sub',statDate(selected.start,true)+' · '+(selected.source==='obd'?'OBD real':'Simulação')));heading.append(back,title,el('span','trip-state',tripStatus(selected)));root.append(heading);
   const tabs=el('div','stats-tabs trip-detail-tabs');for(const [id,label] of [['summary','Dashboard'],['data','Details'],...(tripMapData(selected).complete?[['map','Mapa']]:[])]){const b=btn(label,()=>{tripView=id;drawMyCar()},tripView===id?'active':'');b.setAttribute('aria-pressed',String(tripView===id));tabs.append(b)}root.append(tabs);
-  if(tripView==='summary'){const top=el('div','trip-overview'),route=el('div','trip-route-panel');route.append(tripRoute(selected),tripMapSlot(selected));top.append(statsHero(selected,1,true),route);root.append(top,el('h3','analytics-section','Telemetria da viagem'),tripTelemetry(selected,true))}
+  if(tripView==='summary'){const top=el('div','trip-overview'),route=el('div','trip-route-panel');route.append(tripRoute(selected),tripMapSlot(selected));top.append(statsHero(selected,1,true),route);root.append(top,el('h3','analytics-section','Telemetria da viagem'));if(projectionMode&&!projectionHistory)root.append(el('p','sub','Telemetria pormenorizada disponível quando estacionado.'));else root.append(tripTelemetry(selected,true))}
   else if(tripView==='map'){root.append(tripMapDetail(selected))}
   else{const context=el('div','trip-detail-context');context.append(tripRoute(selected),el('p','sub','Início: '+dateLabel(selected.start)),el('p','sub',(isCurrentTrip(selected)?'Última observação: ':'Fim / última observação: ')+dateLabel(selected.end)));root.append(context,el('h3','analytics-section','Todas as métricas'),metricGrid(selected))}
   return
@@ -2492,7 +2515,7 @@ if(window.AutoTelemetryAndroid){
  const p=el('div','panel'),status=el('p','sub'),syncStatus=el('p','sub','À espera de sincronização');syncStatus.id='projectionSyncStatus';
  const choice=selectField('Painel Android Auto',[['studio','Revline (experimental)'],['legacy','AA Torque original']],window.AutoTelemetryAndroid.legacyProjection()?'legacy':'studio',v=>{const ok=window.AutoTelemetryAndroid.setLegacyProjection(v==='legacy');status.textContent=ok?'Guardado. Desliga e volta a ligar a sessão Android Auto.':'Não foi possível guardar a preferência.'});
  const full=selectField('Interface do carro',[['dash','Modo de leitura · incluindo histórico estacionado'],['full','Studio completo · estacionamento automático']],window.AutoTelemetryAndroid.fullUiEnabled()?'full':'dash',async v=>{
-  if(v==='full'&&!await studioConfirm('Ativar Studio completo quando o Android Auto confirmar estacionamento? Em condução ou sem confirmação, estão disponíveis os dados atuais e o resumo das últimas viagens. Edição, definições e detalhe ficam bloqueados.')){full.querySelector('select').value='dash';return}
+  if(v==='full'&&!await studioConfirm('Ativar Studio completo quando o Android Auto confirmar estacionamento? Em condução ou sem confirmação, Statistics mantém a vista normal com dados resumidos. Edição, definições e análise pormenorizada de trajetos ficam bloqueadas.')){full.querySelector('select').value='dash';return}
   const ok=window.AutoTelemetryAndroid.setFullUi(v==='full');if(ok){save();status.textContent='Guardado. Desliga e volta a ligar a sessão Android Auto.'}else{status.textContent='Não foi possível guardar a preferência.';full.querySelector('select').value=window.AutoTelemetryAndroid.fullUiEnabled()?'full':'dash'}
  });
  p.append(el('h3','','Android Auto'),el('p','sub','Os dashboards, temas e layouts sincronizam nos dois sentidos. Com estacionamento confirmado pelo Android Auto, o Studio completo está disponível também em OBD real. Gestão de saves, veículos e ficheiros no smartphone.'),syncStatus,choice,full,status,btn('Abrir definições AA Torque originais',()=>window.AutoTelemetryAndroid.openLegacy()));$('androidAutoFallback').hidden=true;$('settingsAndroidAuto').append(p);
@@ -2531,7 +2554,7 @@ function updateProjection(force=false){
  try{
   const snap=JSON.parse(raw);if(snap.version!==1||!snap.config||typeof snap.identity!=='string')return;
   const store=projectionFull&&snap.studio?normalizeSaveStore(snap.studio):null;
-  projectionGlance=cleanProjectionGlance(snap.glance);
+  projectionGlance=cleanProjectionGlance(snap.glance);projectionOverview=cleanProjectionOverview(snap.overview);document.body?.classList?.toggle('projection-glance-only',!projectionHistory&&projectionOverview===null);
   const next=store?store.slots.find(s=>s.id===store.activeId).data:normalize(snap.config),same=snap.identity===projectionIdentity,phoneActive=next.active;
   if(projectionHistory&&!store&&snap.history&&Array.isArray(snap.history.trips))next.trips=cleanTrips(snap.history.trips);
   if(!bidirectional&&same&&!force&&phoneActive===projectionPhoneActive&&next.pages.some(p=>p.id===cfg.active))next.active=cfg.active;
@@ -2557,7 +2580,7 @@ function updateProjection(force=false){
   if(force)projectionOverride=null;
   next.format=projectionFormat();resetPageScroll();
   if(projectionFull){
-   editing=keepEditing;cleanPreview=false;selectedBlock=null;placement=null;undoStack=[];selectedTripId=null;closeOverlay(false);cancelDrag()
+   editing=keepEditing;cleanPreview=false;selectedBlock=null;placement=null;undoStack=[];if(reset)selectedTripId=null;closeOverlay(false);cancelDrag()
   }
   // The current local demo trip continues on the same vehicle. It is not uploaded.
   if(projectionFull&&same&&liveTrip&&!reset){
@@ -2571,7 +2594,7 @@ function updateProjection(force=false){
   themeBrowse=themeLibrary[cfg.ui.themeId].family;
   if(reset){phase=0;vals=realMode()?blankObdValues():{...initial};for(const k of Object.keys(history))delete history[k];if(!realMode())vals=powertrainStep(sensorTestStep(vals,0,.2),vals,0,.2,cfg.car.powertrain,true);sample()}
   if(realMode())vals=obdValues(nativeObdFrame);appearance();
-  if(projectionFull){drawProfile();syncOBD();syncEngineUI();show(view);projectionStatus();if(snap.studioUnavailable){const e=$('projectionLocalStatus');if(e)e.textContent='Cópia limitada · histórico e outras saves não disponíveis neste ecrã'}}else if(view==='mycar'||view==='stats')show(view);else drawDash();
+  if(projectionFull){drawProfile();syncOBD();syncEngineUI();if(view==='stats'&&!reset)refreshStatisticsView();else show(view);projectionStatus();if(snap.studioUnavailable){const e=$('projectionLocalStatus');if(e)e.textContent='Cópia limitada · histórico e outras saves não disponíveis neste ecrã'}}else if(view==='stats'&&!reset)refreshStatisticsView();else if(view==='mycar'||view==='stats')show(view);else drawDash();
   simStatus()
  }catch(e){console.warn('Invalid projection snapshot',e)}finally{projectionApplying=false}
 }

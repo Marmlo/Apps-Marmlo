@@ -8,7 +8,7 @@ const start=js.indexOf('function projectionChoices('),end=js.indexOf('function m
 if(start<0||end<0)throw Error('Missing projection controls');
 const source=js.slice(start,end);
 const harness=`
-let projectionFull=true,projectionHistory=false,dialogResult=null,modalCalls=0,events=[];
+let projectionFull=true,projectionHistory=false,projectionHostUnrestricted=false,projectionMode=false,dialogResult=null,modalCalls=0,events=[];
 class FakeNode{
  constructor(tag){this.tagName=tag.toUpperCase();this.attributes={};this.style={};this.children=[];this.parentNode={};this.isConnected=true;this.classList={add:()=>{}}}
  append(...nodes){this.children.push(...nodes)}
