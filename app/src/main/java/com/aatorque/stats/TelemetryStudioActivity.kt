@@ -45,8 +45,25 @@ class TelemetryStudioActivity : AppCompatActivity() {
         if (!granted) Toast.makeText(this, "Permissão Bluetooth necessária para ligar o adaptador", Toast.LENGTH_SHORT).show()
     }
 
+    @Volatile private var gpsTest: TripLocationTracker? = null
+    private var gpsTestPermissionPending=false
+    private fun stopGpsTest() { gpsTest?.close(); gpsTest=null }
+    private fun startGpsTest() {
+        stopGpsTest()
+        val tracker=TripLocationTracker(this,true)
+        gpsTest=tracker
+        tracker.start()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if(gpsTest===tracker)stopGpsTest()
+        },60_000L)
+    }
     private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         val granted=TripLocationTracker.granted(this)
+        if(gpsTestPermissionPending) {
+            gpsTestPermissionPending=false
+            if(granted && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))startGpsTest()
+            return@registerForActivityResult
+        }
         ObdRuntime.setTripLocationEnabled(this,granted)
         if(granted) Toast.makeText(this,"Localização autorizada. Volta a ligar o OBD para ativar.",Toast.LENGTH_LONG).show()
         else Toast.makeText(this,"Localização não autorizada. OBD continua disponível.",Toast.LENGTH_SHORT).show()
@@ -218,7 +235,20 @@ class TelemetryStudioActivity : AppCompatActivity() {
         fun obdSnapshot(): String = StudioParking.mergeHostFuel(ObdRuntime.read(this@TelemetryStudioActivity))
 
         @JavascriptInterface
-        fun obdLocationStatus(): String = TripLocationTracker.status(this@TelemetryStudioActivity).toString()
+        fun obdLocationStatus(): String = TripLocationTracker.status(this@TelemetryStudioActivity,gpsTest).toString()
+
+        @JavascriptInterface
+        fun obdLocationTest(enabled: Boolean) {
+            runOnUiThread {
+                if(!enabled){stopGpsTest();return@runOnUiThread}
+                if(isDestroyed||!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))return@runOnUiThread
+                if(TripLocationTracker.granted(this@TelemetryStudioActivity))startGpsTest()
+                else {
+                    gpsTestPermissionPending=true
+                    locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION))
+                }
+            }
+        }
 
         @JavascriptInterface
         fun obdLocationEnable(enabled: Boolean) {
@@ -553,6 +583,7 @@ class TelemetryStudioActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        stopGpsTest()
         StudioExternalBackup.flush(this)
         if (::studio.isInitialized) studio.onPause()
         super.onPause()
