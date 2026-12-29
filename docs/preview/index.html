@@ -1492,7 +1492,7 @@ function drawThemeOptions(){const target=$('themeOptions'),u=cfg.ui,o=u.themeOpt
 function appearance(){for(const e of observedInstruments){e._painted=false;e._renderKey=null}const u=cfg.ui;u.themeOptions=cleanThemes(u.themeOptions);const o=u.themeOptions[u.theme];document.body.dataset.themeId=u.themeId;rememberTheme(u);$('activeThemeName').textContent=themeLibrary[u.themeId].name;for(const k of ['roundness','border','labels','glow','ticks','frame','stripes','italic','graph','glass','aura','hud','shape','spectrum','motion','preset','rim','light','needle','face','digits','texture'])delete document.body.dataset['theme'+k[0].toUpperCase()+k.slice(1)];for(const [k,v] of Object.entries(o))document.body.dataset['theme'+k[0].toUpperCase()+k.slice(1)]=String(v);document.body.classList.toggle('light',u.background==='white');if(window.AutoTelemetryAndroid)window.AutoTelemetryAndroid.setSystemBars(u.background==='white');document.body.classList.toggle('racing',u.theme==='racing');document.body.classList.toggle('futurista',u.theme==='futurista');document.body.classList.toggle('retro',u.theme==='retro');document.body.style.setProperty('--accent',u.accent);document.body.style.setProperty('--secondary',u.secondary);$('background').value=u.background;$('accent').value=u.accent;$('secondary').value=u.secondary;$('accentHex').textContent=u.accent.toUpperCase();$('secondaryHex').textContent=u.secondary.toUpperCase();document.querySelectorAll('[data-theme]').forEach(b=>{b.classList.toggle('active',b.dataset.theme===u.theme);b.setAttribute('aria-pressed',String(b.dataset.theme===u.theme))});if(!projectionMode||projectionFull){drawThemeLibrary();drawThemeOptions();drawThemePreview()}readings()}
 let editing=false;const mq=matchMedia('(orientation:landscape) and (max-height:600px)');
 const routeLabels={dash:'Dashboards',mycar:'My Car',stats:'Statistics',settings:'Settings'};
-const revlineVersion='v0.20.6';
+const revlineVersion='v0.20.7';
 const routeIcons={
  dash:'<path d="M5.6 19a9 9 0 1 1 12.8 0"/><path d="M6.3 13H8M12 6v1.7M17.7 13H16M12 13l4-4.5M9 19h6"/><circle cx="12" cy="13" r="1.5" fill="currentColor" stroke="none"/>',
  mycar:'<path d="M5 10 6.6 5.8a1.8 1.8 0 0 1 1.7-1.2h7.4a1.8 1.8 0 0 1 1.7 1.2L19 10M5 10h14a2 2 0 0 1 2 2v5H3v-5a2 2 0 0 1 2-2ZM5 17v2.5m14-2.5v2.5M6.5 13.5h2m7 0h2M10.5 15h3"/>',
@@ -1946,7 +1946,7 @@ function refreshParkingUi(){
  updateProjection(true);
  if(historyAllowed){statsSource=realMode()?'obd':'simulation';installProjectionControls();if(parked)drawProfile()}
  show(view);
- if(view==='stats'){if(previousTrip&&allStatTrips().some(t=>t.id===previousTrip)){selectedTripId=previousTrip;tripView=previousTripView==='map'&&!historyAllowed?'summary':previousTripView;drawMyCar()}if(expanded())$('carTools').scrollTop=previousScroll;else window.scrollTo(0,previousScroll)}
+ if(view==='stats'){if(historyAllowed&&previousTrip&&allStatTrips().some(t=>t.id===previousTrip)){selectedTripId=previousTrip;tripView=previousTripView==='map'&&!historyAllowed?'summary':previousTripView;drawMyCar()}const restoredScroll=previousTrip&&!historyAllowed?0:previousScroll;if(expanded())$('carTools').scrollTop=restoredScroll;else window.scrollTo(0,restoredScroll)}
 }
 let lastVehicleInfoKey='',vehicleInfoMessage='';
 function pollVehicleInfo(frame){
@@ -2350,6 +2350,7 @@ function tripChartPoints(t,index){const data=(t.samplesV2?.length?t.samplesV2:t.
 function tripChart(t,index,label,unit){return graphCard(label,unit,tripChartPoints(t,index))}
 function tripTelemetry(t,full=false){const p=el('div','trip-telemetry'),electric=t.source!=='obd'&&hasElectric(t.powertrain);p.append(tripChart(t,1,'Velocidade','km/h'));if(full||t.samplesV2?.length)p.append(tripChart(t,2,hasFuel(t.powertrain)?'RPM':'RPM motor elétrico','rpm'));if(t.samplesV2?.length){p.append(tripChart(t,3,electric?'Potência da bateria':'Caudal de combustível',electric?'kW':'L/h'));if(electric)p.append(tripChart(t,4,'Estado de carga','%'));if(full)p.append(tripChart(t,5,electric?'Temperatura da bateria':'Temperatura do motor','°C'))}return p}
 function tripStatus(t){return isCurrentTrip(t)?'Em curso':({protected:'Proteção OBD','connection-lost':'Ligação perdida','session-ended':'Sessão terminada','engine-off':'Concluída'})[t.endReason]||'Interrompida'}
+function statsTripDetailsAllowed(){return !projectionMode||projectionHistory===true}
 function tripEndpoint(t,key){const end=key==='end',p=end?t.endLocation:t.startLocation;if(end&&isCurrentTrip(t))return ['Destino','Em curso',null];const label=end?(p&&(p.confirmed!==true||t.endReason==='interrupted'||t.endReason==='checkpoint')?'Última localização':'Destino'):'Partida';if(!p)return [label,(end?t.overviewEnd:t.overviewStart)||'Local não registado',end?t.end:t.start];const approx=p.accuracy>100||(!end&&Math.abs(p.timestamp-t.start)>5000);const place=p.locality||(p.latitude.toFixed(3)+', '+p.longitude.toFixed(3));return [label,(approx?'≈ ':'')+place,p.timestamp]}
 function tripRoute(t,compact=false){const box=el('div','trip-route'+(compact?' compact-route':''));for(const key of ['start','end']){const [label,place,time]=tripEndpoint(t,key);const row=el('div','route-stop '+key),dot=el('span','route-dot'),content=el('div','route-stop-content');dot.setAttribute('aria-hidden','true');content.append(el('span','route-label',label),el('strong','route-place',place));row.append(dot,content,el('span','route-time',Number.isFinite(time)?new Date(time).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'}):'—'));box.append(row)}return box}
 function routeTimeLabel(t,ms){return new Date(ms).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+' · '+dur(Math.max(0,(ms-t.start)/1000))}
@@ -2403,11 +2404,11 @@ function mapSvg(data,projection,c,token='',interactive=false){
  if(interactive&&Number.isFinite(px)&&px<c.w*.4)s+='<path d="M14 '+(c.h-16)+'h'+px+'" stroke="#dbe7ea" stroke-width="2"/><text x="14" y="'+(c.h-22)+'" fill="#dbe7ea" font-size="10">'+(m>=1000?m/1000+' km':m+' m')+'</text>';
  svg.innerHTML=s;return svg
 }
-function openTripMap(t){if(!tripMapData(t).complete)return;selectedTripId=t.id;tripView='map';tripMapSelected=0;drawMyCar();if(expanded())$('carTools').scrollTop=0;else window.scrollTo(0,0)}
+function openTripMap(t){if(!statsTripDetailsAllowed()||!tripMapData(t).complete)return;selectedTripId=t.id;tripView='map';tripMapSelected=0;drawMyCar();if(expanded())$('carTools').scrollTop=0;else window.scrollTo(0,0)}
 function tripMapSlot(t){
- const data=tripMapData(t),p=mapProjectData(data),box=data.complete?btn('',()=>openTripMap(t),'trip-map-slot map-open'):el('section','trip-map-slot map-unavailable');
- const count=data.endpoints.filter(Boolean).length;box.setAttribute('aria-label',data.complete?'Abrir análise do percurso':'Percurso indisponível');
- if(p.points.length){box.append(mapSvg(data,p,mapCamera(p.points,320,170)),el('span','map-preview-label',data.complete?'Ver percurso ›':count+' de 2 localizações · sem percurso completo'))}
+ const data=tripMapData(t),p=mapProjectData(data),canOpen=data.complete&&statsTripDetailsAllowed(),box=canOpen?btn('',()=>openTripMap(t),'trip-map-slot map-open'):el('section','trip-map-slot map-unavailable');
+ const count=data.endpoints.filter(Boolean).length;box.setAttribute('aria-label',canOpen?'Abrir análise do percurso':data.complete?'Detalhe do percurso disponível quando estacionado':'Percurso indisponível');
+ if(p.points.length){box.append(mapSvg(data,p,mapCamera(p.points,320,170)),el('span','map-preview-label',canOpen?'Ver percurso ›':data.complete?'Percurso · detalhe quando estacionado':count+' de 2 localizações · sem percurso completo'))}
  else box.append(el('strong','','Percurso'),el('span','sub',t.overviewHasRoute?'Percurso guardado · análise quando estacionado':'Sem dados de localização registados.'));
  return box
 }
@@ -2452,8 +2453,8 @@ function tripHistoryRoute(t){
 function tripRowStat(label,value){const tile=el('div','trip-row-stat');tile.append(el('span','trip-row-label',label),el('strong','',value));return tile}
 function tripCard(t){
  const b=el('article','trip-card trip-row-card');
- const main=btn('',()=>{selectedTripId=t.id;tripView='summary';tripMapSelected=0;drawMyCar();if(expanded())$('carTools').scrollTop=0;else window.scrollTo(0,0)},'trip-row-main');
- main.setAttribute('aria-label','Abrir viagem de '+round(t.distance)+' km · '+statDate(t.start,true));
+ const canOpen=statsTripDetailsAllowed();const main=canOpen?btn('',()=>{if(!statsTripDetailsAllowed())return;selectedTripId=t.id;tripView='summary';tripMapSelected=0;drawMyCar();if(expanded())$('carTools').scrollTop=0;else window.scrollTo(0,0)},'trip-row-main'):el('div','trip-row-main');
+ main.setAttribute('aria-label',(canOpen?'Abrir viagem de ':'Viagem de ')+round(t.distance)+' km · '+statDate(t.start,true));
  const top=el('div','trip-row-top'),distance=el('div','trip-row-distance'),info=el('div','trip-row-info'),map=el('div','trip-row-map');
  distance.append(el('span','trip-row-label','Distância'),el('strong','trip-row-km',round(t.distance)+' km'),el('span','trip-row-duration',dur(t.seconds)));
  info.append(tripRowStat('Consumo médio',tripEconomy(t)),tripRowStat('Velocidade máx.',t.observedSeconds?round(t.maxSpeed,0)+' km/h':'—'),el('span','trip-row-status'+(isCurrentTrip(t)?' live':''),(t.source==='obd'?'OBD real':'Simulação')+' · '+tripStatus(t)));
@@ -2480,7 +2481,7 @@ function drawDrivingStats(){
  if(!g?.recent?.length)recent.append(el('span','sub',g?'Sem viagens registadas':'Histórico indisponível'));hist.append(recent);
  panel.append(head,grid,hist);mcRoot.append(panel);updateDrivingStats()
 }
-function drawMyCar(){if(projectionMode&&!projectionHistory&&projectionOverview===null){drawDrivingStats();return}mcRoot.replaceChildren();let root=mcRoot;const all=allStatTrips(),selected=all.find(t=>t.id===selectedTripId);root.classList.toggle('trip-detail-view',!!selected);
+function drawMyCar(){if(!statsTripDetailsAllowed())selectedTripId=null;if(projectionMode&&!projectionHistory&&projectionOverview===null){drawDrivingStats();return}mcRoot.replaceChildren();let root=mcRoot;const all=allStatTrips(),selected=all.find(t=>t.id===selectedTripId);root.classList.toggle('trip-detail-view',!!selected);
  if(selected){
   if(tripView!=='data'&&(tripView!=='map'||!tripMapData(selected).complete))tripView='summary';
   const heading=el('div','stats-head trip-detail-head'),back=btn('‹',()=>{selectedTripId=null;drawMyCar()},'trip-back'),title=el('div','trip-detail-title');back.setAttribute('aria-label','Voltar ao histórico');title.append(el('h2','','Trip details'),el('p','sub',statDate(selected.start,true)+' · '+(selected.source==='obd'?'OBD real':'Simulação')));heading.append(back,title,el('span','trip-state',tripStatus(selected)));root.append(heading);
@@ -2494,7 +2495,7 @@ function drawMyCar(){if(projectionMode&&!projectionHistory&&projectionOverview==
 
  selectedTripId=null;const actions=el('div','buttons stats-demo-action');actions.append(btn((demoIgnition?'Desligar ':'Ligar ')+(cfg.car.powertrain==='bev'?'veículo':'motor')+' (demo)',toggleDemoEngine));if(!realMode()&&statsSource==='simulation')root.append(actions);const status=el('p','mc-engine-status'+(demoIgnition?' running':''),statsSource==='obd'?(nativeObdFrame.recording&&obdFrameUsable(nativeObdFrame)?'Sessão OBD em registo · será importada quando terminar':'Registo OBD começa ao detetar movimento; termina ao desligar ou perder a ligação.'):liveTrip?'Veículo ligado · '+dur(liveTrip.seconds):'Registo automático em espera');status.id='mcRecording';root.append(status,periodPicker(all));const bounds=currentBounds(),ts=filterByBounds(all,bounds),a=aggregateTrips(ts);root.append(statsHero(a,ts.length),statisticsChartGroup(ts,bounds));
  root.append(statsInsights(ts,all,mcPeriod,bounds));const extra=el('details','stats-extra');extra.append(el('summary','','Todas as métricas'),metricGrid(a));root.append(extra);
- const row=el('div','row history-heading');row.append(el('h3','','Driving history'));root.append(row);const list=el('div','trip-list trip-history-list');root.append(list);if(!ts.length)list.append(el('p','chart-empty',statsSource==='obd'?'Sem viagens OBD neste período. Liga o adaptador e inicia uma sessão real.':'Sem viagens neste período. Escolhe outras datas ou liga o motor de demonstração.'));const grouped=new Map();for(const t of ts){const day=new Date(t.start).toLocaleDateString('pt-PT');if(!grouped.has(day))grouped.set(day,[]);grouped.get(day).push(t)}for(const [day,items] of grouped){const g=aggregateTrips(items);list.append(el('h3','trip-day',day+' · '+round(g.distance)+' km'));const group=el('div','trip-group');for(const t of items)group.append(tripCard(t));list.append(group)}if(!projectionMode)root.append(btn('Exportar viagens',exportTrips))}
+ const row=el('div','row history-heading');row.append(el('h3','','Driving history'));if(!statsTripDetailsAllowed())row.append(el('span','sub','Detalhes quando estacionado'));root.append(row);const list=el('div','trip-list trip-history-list');root.append(list);if(!ts.length)list.append(el('p','chart-empty',statsSource==='obd'?'Sem viagens OBD neste período. Liga o adaptador e inicia uma sessão real.':'Sem viagens neste período. Escolhe outras datas ou liga o motor de demonstração.'));const grouped=new Map();for(const t of ts){const day=new Date(t.start).toLocaleDateString('pt-PT');if(!grouped.has(day))grouped.set(day,[]);grouped.get(day).push(t)}for(const [day,items] of grouped){const g=aggregateTrips(items);list.append(el('h3','trip-day',day+' · '+round(g.distance)+' km'));const group=el('div','trip-group');for(const t of items)group.append(tripCard(t));list.append(group)}if(!projectionMode)root.append(btn('Exportar viagens',exportTrips))}
 const garageSlot=$('garagePicker');
 function drawGarage(){garageSlot.replaceChildren();const add=btn('+',addVehicle);add.title='Adicionar veículo';add.setAttribute('aria-label','Adicionar veículo');add.disabled=projectionMode;garageSlot.append(vehiclePicker(),add);}
 const oldDrawProfile=drawProfile;drawProfile=function(){oldDrawProfile();drawGarage();drawMyCar()};

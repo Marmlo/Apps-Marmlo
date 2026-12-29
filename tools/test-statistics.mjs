@@ -86,6 +86,14 @@ check(mapTiles(camera).every(t=>t.x>=0&&t.y>=0&&t.x<2**t.z&&t.y<2**t.z),'valid v
 check(routeSampleIndex([{time:0},{time:10},{time:20}],11000,routeTrip)===1,'linked sample at exact timestamp');
 check(routeSampleIndex([{time:0},{time:10}],200000,routeTrip)===-1,'no sample fabricated far outside time range');
 find(tripCard(routeTrip),'trip-map-slot').onclick();check(tripView==='map'&&selectedTripId===routeTrip.id,'full route opens dedicated map');
+projectionMode=true;projectionHistory=false;selectedTripId=null;tripView='summary';
+const locked=tripCard(routeTrip);
+check(locked.children[0].tag==='div'&&!locked.children[0].onclick,'moving projection keeps history card visible with no detail action');
+check(!find(locked,'trip-map-slot').onclick,'moving projection cannot open route preview');
+openTripMap(routeTrip);check(selectedTripId===null,'direct map open is also gated');
+projectionHistory=true;check(tripCard(routeTrip).children[0].tag==='button','parked projection can reopen details');
+projectionMode=false;projectionHistory=false;
+
 check(tripEndpoint({...located,endLocation:{...located.endLocation,confirmed:false}},'end')[0]==='Última localização','uncertain arrival is last known position');
 check(tripEndpoint({...located,endReason:'interrupted'},'end')[0]==='Última localização','recovered checkpoint is not a confirmed arrival');
 check(tripEndpoint({...located,startLocation:{...fix,locality:'',accuracy:350}},'start')[1]==='≈ 38.700, -9.200','coordinate fallback with uncertainty');
@@ -109,7 +117,7 @@ const round=(v,n=1)=>Number.isFinite(v)?v.toFixed(n):'—',dur=s=>Math.floor(s/3
 function el(tag,klass='',text=''){const e={tag,klass,text,children:[],style:{},append(...nodes){this.children.push(...nodes)},setAttribute(){},addEventListener(){}};e.classList={add(c){e.klass+=' '+c}};return e}
 function btn(text,fn,klass=''){const e=el('button',klass,text);e.onclick=fn;return e}
 const document={createElementNS:(ns,tag)=>el(tag)},isCurrentTrip=t=>t.live===true,expanded=()=>false,window={scrollTo(){}};
-let selectedTripId=null,tripView='data',tripMapSelected=0,draws=0;function drawMyCar(){draws++}
+let projectionMode=false,projectionHistory=false,selectedTripId=null,tripView='data',tripMapSelected=0,draws=0;function drawMyCar(){draws++}
 function flatten(node){return [node,...node.children.flatMap(flatten)]}
 function find(node,klass){return flatten(node).find(e=>e.klass.split(' ').includes(klass))}
 `;
