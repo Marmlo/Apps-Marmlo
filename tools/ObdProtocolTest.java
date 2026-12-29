@@ -79,6 +79,22 @@ public class ObdProtocolTest {
         check(ObdProtocol.decodeSensors(pid(0x70),"4170030C8006400000000000").equals(Map.of("boostCmdA",100.0,"boostActualA",50.0)),"boost pressure masks");
         check(ObdProtocol.decodeSensors(pid(0x72),"417203FF800000").equals(Map.of("wastegateCmdA",100.0,"wastegateActualA",128*100.0/255)),"wastegate actual and command");
         check(ObdProtocol.decodeSensors(pid(0x68),"4168213C0000000046").equals(Map.of("iat1",20.0,"iat6",30.0)),"per-sensor IAT support masks");
+        // Real anonymized Mode 01 replies from the complete Qashqai scan.
+        check(ObdProtocol.decodeSensors(pid(0x65),"41651510").equals(Map.of("recommendedGear",1.0,"ptoActive",0.0,"manualTransInGear",0.0)),"Qashqai 65 recommended gear and supported inputs");
+        check(ObdProtocol.decodeSensors(pid(0x65),"416500FF").isEmpty(),"unsupported auxiliary fields omitted");
+        check(ObdProtocol.decodeSensors(pid(0x65),"41650404").equals(Map.of("manualTransInGear",1.0)),"manual transmission state, not clutch percent");
+        value(0x8E,"418E8A",13);
+        check(ObdProtocol.decodeSensors(pid(0x9D),"419D000D000D").equals(Map.of("engineFuelMassRate",.26,"vehicleFuelMassRate",.26)),"Qashqai 9D fuel mass rates");
+        value(0x9E,"419E0044",13.6);
+        check(ObdProtocol.decodeSensors(pid(0xA4),"41A401000000").equals(Map.of("gear",0.0)),"Qashqai A4 neutral, ratio unsupported");
+        check(ObdProtocol.decodeSensors(pid(0xA4),"41A403304000").equals(Map.of("gear",3.0,"gearRatio",16.384)),"gear and ratio flag decoding");
+        check(ObdProtocol.decodeSensors(pid(0xA4),"41A400FF0000").isEmpty(),"gear unsupported must be missing");
+        check(ObdProtocol.decodeSensors(pid(0xA4),"41A40130").isEmpty(),"truncated gear reply");
+        check(ObdProtocol.decodeSensors(pid(0xA4),"41A401300000\r41A401400000").isEmpty(),"conflicting ECU gear replies");
+        value(0xA6,"41A6000566C2",35398.6);
+        value(0xA6,"41A6FFFFFFFF",429496729.5);
+        check(ObdProtocol.sensorKeys(Set.of(0x65,0x8E,0x9D,0x9E,0xA4,0xA6)).containsAll(Set.of("recommendedGear","gear","gearRatio","odometerObd","engineFuelMassRate","exhaustMassFlow","frictionTorquePercent")),"new sensors advertised");
+        check(!ObdProtocol.sensorKeys(Set.of(0x65,0x9D,0xA4,0xA6)).contains("brake")&&!ObdProtocol.sensorKeys(Set.of(0x65,0x9D,0xA4,0xA6)).contains("fuelLevel"),"no invented brake or fuel level");
         check(ObdProtocol.supported("41E000000001",0xE0).isEmpty(),"no out-of-range PID");
         System.out.println(count+" OBD decoder assertions passed");
     }

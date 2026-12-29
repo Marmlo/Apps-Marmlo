@@ -244,7 +244,13 @@ class ObdService : Service() {
             }
             val fast=candidates.filter { it.key in priority }
             val fuelLevelPid=candidates.firstOrNull { it.key=="fuelLevel" }
-            val rest=candidates.filterNot { it in fast || it.key=="fuelLevel" }
+            // Sample actual/recommended gear independently at a bounded cadence.
+            // Neither gear, clutch status nor any auxiliary input is used for parking safety.
+            val driveInfoCandidates=candidates.filter { it.id==0xA4||it.id==0x65 }
+            val driveInfoKeys=driveInfoCandidates.flatMap { ObdProtocol.sensorFields(it) }.toSet()
+            var driveInfoIndex=0
+            var lastDriveInfo=0L
+            val rest=candidates.filterNot { it in fast || it.key=="fuelLevel" || it in driveInfoCandidates }
             val boostReference=rest.firstOrNull { it.key=="baro" }?.takeIf { rest.any { it.key=="map" } }
             val slowCandidates=rest.filterNot { it==boostReference || ObdProtocol.extended(it) || it.key.startsWith("accelerator") }
             val extendedCandidates=rest.filter { ObdProtocol.extended(it) || it.key.startsWith("accelerator") }
@@ -278,7 +284,11 @@ class ObdService : Service() {
                     lastExtended=now
                     listOf(extendedCandidates[extendedIndex++%extendedCandidates.size])
                 }else emptyList()
-                val cycle=fast+slow+boostPair+extended
+                val driveInfo=if(driveInfoCandidates.isNotEmpty()&&now-lastDriveInfo>=900L){
+                    lastDriveInfo=now
+                    listOf(driveInfoCandidates[driveInfoIndex++%driveInfoCandidates.size])
+                }else emptyList()
+                val cycle=fast+slow+boostPair+extended+driveInfo
                 for(pid in cycle){
                     if(!alive())break
                     if(pid.key=="fuelLevel")lastFuelLevelAttempt=SystemClock.elapsedRealtime()
@@ -300,7 +310,7 @@ class ObdService : Service() {
                         previousSpeed=sample
                     }
                     if(at-lastGood>10000){protection="Proteção OBD: ECU deixou de responder.";return}
-                    val raw=readings.filter { (k,v)->at-v.at<=when(k){"speed","rpm","fuelRate"->3000L;"fuelLevel"->30000L;else->if(k in extendedKeys)30000L else 12000L} }.mapValues { it.value.value }
+                    val raw=readings.filter { (k,v)->at-v.at<=when(k){"speed","rpm","fuelRate"->3000L;"fuelLevel"->30000L;else->if(k in driveInfoKeys)4000L else if(k in extendedKeys)30000L else 12000L} }.mapValues { it.value.value }
                     val values=ObdProtocol.derived(raw).toMutableMap()
                     // Conservative ICE-only heuristic, not ignition detection. Never stop solely for zero RPM.
                     val stationary=raw["speed"]==0.0 && raw["rpm"]==0.0

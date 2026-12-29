@@ -417,6 +417,41 @@ class TelemetryStudioActivity : AppCompatActivity() {
             }
         }
 
+        // A local package-manager check is useful when the car launcher hides the
+        // app. It does NOT prove that the Android Auto host has admitted the app.
+        @Suppress("DEPRECATION")
+        private fun projectionRegistrationData(): JSONObject {
+            val context=this@TelemetryStudioActivity
+            val pm=context.packageManager
+            val packageName=context.packageName
+            val component=android.content.ComponentName(packageName,"com.aatorque.stats.CarService")
+            val appInfo=runCatching { pm.getApplicationInfo(packageName,PackageManager.GET_META_DATA) }.getOrNull()
+            val service=runCatching { pm.getServiceInfo(component,PackageManager.MATCH_DISABLED_COMPONENTS) }.getOrNull()
+            fun matches(category:String):Boolean? = runCatching {
+                val intent=Intent(Intent.ACTION_MAIN).setPackage(packageName).addCategory(category)
+                pm.queryIntentServices(intent,0).any { it.serviceInfo.name==component.className }
+            }.getOrNull()
+            val source=JSONObject()
+            if(Build.VERSION.SDK_INT>=30)runCatching {
+                val info=pm.getInstallSourceInfo(packageName)
+                source.put("installing",info.installingPackageName?:JSONObject.NULL)
+                    .put("initiating",info.initiatingPackageName?:JSONObject.NULL)
+            } else runCatching { source.put("installing",pm.getInstallerPackageName(packageName)?:JSONObject.NULL) }
+            return JSONObject()
+                .put("serviceDeclared",service!=null)
+                .put("serviceExported",service?.exported?:JSONObject.NULL)
+                .put("serviceEnabled",service?.enabled?:JSONObject.NULL)
+                .put("componentEnabledSetting",runCatching { pm.getComponentEnabledSetting(component) }.getOrNull()?:JSONObject.NULL)
+                .put("applicationEnabled",appInfo?.enabled?:JSONObject.NULL)
+                .put("automotiveMetadata",appInfo?.metaData?.getInt("com.google.android.gms.car.application",0)?.let { it!=0 }?:JSONObject.NULL)
+                .put("projectionIntentMatches",matches("com.google.android.gms.car.category.CATEGORY_PROJECTION")?:JSONObject.NULL)
+                .put("projectionOemIntentMatches",matches("com.google.android.gms.car.category.CATEGORY_PROJECTION_OEM")?:JSONObject.NULL)
+                .put("installSource",source)
+        }
+
+        @JavascriptInterface
+        fun projectionRegistration(): String = projectionRegistrationData().toString()
+
         @JavascriptInterface
         fun diagnosticSummary(): String {
             val f = runCatching { JSONObject(StudioParking.mergeHostFuel(ObdRuntime.read(this@TelemetryStudioActivity))) }.getOrDefault(JSONObject())
@@ -432,6 +467,8 @@ class TelemetryStudioActivity : AppCompatActivity() {
                 .put("acceleratorPid", f.optString("acceleratorPid"))
                 .put("fuelLevelSource",f.optString("fuelLevelSource",if(f.optString("fuelLevelStatus")=="available")"obd" else "unavailable"))
                 .put("projection",StudioParking.diagnostics())
+                .put("projectionRegistration",projectionRegistrationData())
+                .put("tripLocation",TripLocationTracker.status(this@TelemetryStudioActivity))
                 .put("lastSession",ObdRuntime.lastSessionDiagnostic(this@TelemetryStudioActivity))
                 .put("recording", f.optBoolean("recording"))
                 .put("pendingTrips", runCatching { JSONArray(ObdTripJournal.list(this@TelemetryStudioActivity)).length() }.getOrDefault(-1))

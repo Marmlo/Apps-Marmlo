@@ -99,6 +99,14 @@ public final class ObdProtocol {
         p.add(new Pid(0x72,5,"wastegateCmdA"));
         p.add(new Pid(0x7A,7,"dpfPressure"));
         p.add(new Pid(0x7C,9,"dpfTemp1"));
+        // Valid raw responses in the Qashqai scan. Keep actual gear, recommended
+        // gear and mass-flow distinct from simulated gear, fuel volume and safety signals.
+        p.add(new Pid(0x65,2,"recommendedGear"));
+        p.add(new Pid(0x8E,1,"frictionTorquePercent"));
+        p.add(new Pid(0x9D,4,"engineFuelMassRate"));
+        p.add(new Pid(0x9E,2,"exhaustMassFlow"));
+        p.add(new Pid(0xA4,4,"gear"));
+        p.add(new Pid(0xA6,4,"odometerObd"));
         PIDS=Collections.unmodifiableList(p);
     }
     /** Poll legacy fast/slow telemetry separately from the extended diagnostic catalog. */
@@ -142,6 +150,9 @@ public final class ObdProtocol {
             case 0x72: return java.util.Arrays.asList("wastegateCmdA","wastegateActualA","wastegateCmdB","wastegateActualB");
             case 0x7A: return java.util.Arrays.asList("dpfPressure","dpfInletPressure","dpfOutletPressure");
             case 0x7C: return java.util.Arrays.asList("dpfTemp1","dpfTemp2","dpfTemp3","dpfTemp4");
+            case 0x65: return java.util.Arrays.asList("recommendedGear","ptoActive","autoTransInGear","manualTransInGear","glowPlugLamp");
+            case 0x9D: return java.util.Arrays.asList("engineFuelMassRate","vehicleFuelMassRate");
+            case 0xA4: return java.util.Arrays.asList("gear","gearRatio");
             default: return Collections.singletonList(p.key);
         }
     }
@@ -195,6 +206,23 @@ public final class ObdProtocol {
             case 0x72: { for(int i=0;i<4;i++)if(flag(a,i))out.put(keys.get(i),a[i+1]*100.0/255); break; }
             case 0x7A: { for(int i=0;i<3;i++)if(flag(a,i))out.put(keys.get(i),(i==0?(short)word(a,1+2*i):word(a,1+2*i))/100.0); break; }
             case 0x7C: { for(int i=0;i<4;i++)if(flag(a,i))out.put(keys.get(i),word(a,1+2*i)/10.0-40); break; }
+            case 0x65: {
+                if(flag(a,4))out.put("recommendedGear",(double)(a[1]>>>4));
+                for(int bit=0;bit<4;bit++)if(flag(a,bit))out.put(keys.get(bit+1),(double)((a[1]>>>bit)&1));
+                break;
+            }
+            case 0x9D: {
+                out.put("engineFuelMassRate",word(a,0)/50.0);
+                out.put("vehicleFuelMassRate",word(a,2)/50.0);
+                break;
+            }
+            case 0xA4: {
+                // Flag A0 enables gear code, A1 enables measured ratio. Gear code 1
+                // can also mean reverse; do not infer direction or parking status.
+                if(flag(a,0))out.put("gear",(double)(a[1]>>>4));
+                if(flag(a,1))out.put("gearRatio",word(a,2)/1000.0);
+                break;
+            }
             default: break;
         }
         return out;
@@ -297,6 +325,9 @@ public final class ObdProtocol {
             case 0x5B: return n*100.0/255;
             case 0x5D: return word/128.0-210;
             case 0x61: return n-125.0;
+            case 0x8E: return n-125.0;
+            case 0x9E: return word/5.0; // kg/h (0.2 per bit)
+            case 0xA6: return (a[0]*16777216L+a[1]*65536L+a[2]*256L+a[3])/10.0;
             case 0x3C: return word/10.0-40;
             case 0x3D: return word/10.0-40;
             case 0x3E: return word/10.0-40;
