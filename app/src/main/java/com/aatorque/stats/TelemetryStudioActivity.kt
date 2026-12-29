@@ -232,6 +232,12 @@ class TelemetryStudioActivity : AppCompatActivity() {
 
     private inner class StudioBridge {
         @JavascriptInterface
+        fun obdMapTileToken(): String {
+            if(isDestroyed||!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))return ""
+            return StudioMapTiles.authorize()
+        }
+
+        @JavascriptInterface
         fun obdSnapshot(): String = StudioParking.mergeHostFuel(ObdRuntime.read(this@TelemetryStudioActivity))
 
         @JavascriptInterface

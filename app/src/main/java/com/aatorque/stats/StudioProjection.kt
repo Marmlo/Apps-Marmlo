@@ -111,6 +111,7 @@ object StudioWeb {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
             val url = request.url
             if (url.scheme == "https" && url.host == HOST && url.port == -1 && request.method == "GET") {
+                if(url.path.orEmpty().startsWith("/studio/maptiles/"))StudioMapTiles.response(appContext,url)?.let { return it }
                 val modelId = Regex("^/studio/models/([a-f0-9]{32})[.]glb$").matchEntire(url.path.orEmpty())?.groupValues?.get(1)
                 if (modelId != null) {
                     val file = StudioCarModels.modelFile(appContext, modelId)

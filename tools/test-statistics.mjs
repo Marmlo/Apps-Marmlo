@@ -62,18 +62,30 @@ const emptyInsights=statsInsights([],[],'all',month);
 check(find(emptyInsights.children[0],'insight-context').children[0].text==='—','no invented rank');
 check(find(emptyInsights.children[1],'insight-context').children[0].text==='—','no invented comparison');
 const row=tripCard(sample);
-check(row.tag==='button'&&row.klass.includes('trip-row-card'),'whole trip row opens detail');
+check(row.tag==='article'&&row.klass.includes('trip-row-card'),'trip row holds independent map and summary actions');
 eq(row.children.map(e=>e.klass),['trip-row-main','trip-row-map'],'main and reserved map columns');
 check(find(row,'trip-history-line').children.length===2,'schematic route endpoints');
 check(flatten(row).filter(e=>e.text==='Local não registado').length===2,'no fabricated locations');
 check(find(row,'trip-map-slot').children[1].text==='Sem dados de localização registados.','map placeholder only');
 check(flatten(row).some(e=>e.text==='OBD real · Proteção OBD'),'source and trip status visible');
-row.onclick();check(selectedTripId===sample.id&&tripView==='summary'&&draws===1,'opening row selects correct trip');
+row.children[0].onclick();check(selectedTripId===sample.id&&tripView==='summary'&&draws===1,'opening summary selects correct trip');
 const fix={latitude:38.7,longitude:-9.2,accuracy:25,timestamp:sample.start,locality:'Localidade A'};
 const located={...sample,startLocation:fix,endLocation:{...fix,locality:'Localidade B',timestamp:sample.end,confirmed:true}};
 check(flatten(tripCard(located)).some(e=>e.text==='Localidade A'),'real departure locality in history');
 check(flatten(tripRoute(located)).some(e=>e.text==='Localidade B'),'real arrival locality in details');
-check(find(tripCard(located),'trip-map-slot').children[1].text.startsWith('2 de 2'),'location placeholder does not claim a route');
+check(find(tripCard(located),'trip-map-slot').children[1].text.startsWith('2 de 2')&&!find(tripCard(located),'trip-map-slot').onclick,'endpoint map cannot open without route');
+const routeTrip={...located,start:1000,end:21000,seconds:20,startLocation:{...fix,timestamp:1000},endLocation:{...fix,timestamp:21000},routePoints:[[1000,38.7,-9.2,10],[11000,38.71,-9.21,12],[21000,38.72,-9.22,15]]};
+check(tripMapData(routeTrip).complete,'complete actual route opens');
+check(!tripMapData({...routeTrip,end:200000,endLocation:{...fix,timestamp:200000}}).complete,'missing arrival coverage cannot open');
+check(!tripMapData({...routeTrip,routePoints:routeTrip.routePoints.slice(0,2)}).complete,'two fixes are not a complete route');
+check(!tripMapData({...routeTrip,live:true}).complete,'no completed route from active trip');
+const points=mapProjectData(tripMapData(routeTrip)).points,camera=mapCamera(points);check(points.every(p=>mapScreen(p,camera).every(Number.isFinite)),'projected route coordinates finite');
+const antimeridian=mapProjectData({complete:true,route:[[1,0,179.9,10],[2,0,-179.9,10]],endpoints:[]}).points;
+check(Math.abs(antimeridian[0][0]-antimeridian[1][0])<.001,'short projection across date line');
+check(mapTiles(camera).every(t=>t.x>=0&&t.y>=0&&t.x<2**t.z&&t.y<2**t.z),'valid visible tile indices');
+check(routeSampleIndex([{time:0},{time:10},{time:20}],11000,routeTrip)===1,'linked sample at exact timestamp');
+check(routeSampleIndex([{time:0},{time:10}],200000,routeTrip)===-1,'no sample fabricated far outside time range');
+find(tripCard(routeTrip),'trip-map-slot').onclick();check(tripView==='map'&&selectedTripId===routeTrip.id,'full route opens dedicated map');
 check(tripEndpoint({...located,endLocation:{...located.endLocation,confirmed:false}},'end')[0]==='Última localização','uncertain arrival is last known position');
 check(tripEndpoint({...located,endReason:'interrupted'},'end')[0]==='Última localização','recovered checkpoint is not a confirmed arrival');
 check(tripEndpoint({...located,startLocation:{...fix,locality:'',accuracy:350}},'start')[1]==='≈ 38.700, -9.200','coordinate fallback with uncertainty');
@@ -97,11 +109,11 @@ const round=(v,n=1)=>Number.isFinite(v)?v.toFixed(n):'—',dur=s=>Math.floor(s/3
 function el(tag,klass='',text=''){const e={tag,klass,text,children:[],style:{},append(...nodes){this.children.push(...nodes)},setAttribute(){},addEventListener(){}};e.classList={add(c){e.klass+=' '+c}};return e}
 function btn(text,fn,klass=''){const e=el('button',klass,text);e.onclick=fn;return e}
 const document={createElementNS:(ns,tag)=>el(tag)},isCurrentTrip=t=>t.live===true,expanded=()=>false,window={scrollTo(){}};
-let selectedTripId=null,tripView='data',draws=0;function drawMyCar(){draws++}
+let selectedTripId=null,tripView='data',tripMapSelected=0,draws=0;function drawMyCar(){draws++}
 function flatten(node){return [node,...node.children.flatMap(flatten)]}
 function find(node,klass){return flatten(node).find(e=>e.klass.split(' ').includes(klass))}
 `;
-const count=new Function('html',[stubs,extract('function dateKey(','function allStatTrips('),extract('function filterByBounds(','function filteredTrips('),extract('function statDate(','function statsBins('),extract('function statMetrics(','function aggregateTrips('),extract('function statChartDefaults(','function vehiclePicker('),extract('function previousStatsBounds(','function tripChart('),extract('function tripStatus(','function refreshStatisticsView('),extract('function graphNumber(','function trendPanel('),js.split('\n').find(l=>l.startsWith('function svgEscape(')),tests].join('\n'))(html);
+const count=new Function('html',[stubs,extract('function dateKey(','function allStatTrips('),extract('function filterByBounds(','function filteredTrips('),extract('function statDate(','function statsBins('),extract('function statMetrics(','function aggregateTrips('),extract('function statChartDefaults(','function vehiclePicker('),extract('function previousStatsBounds(','function tripChartPoints('),extract('function cleanTripLocation(','function cleanTrip('),extract('function tripStatus(','function refreshStatisticsView('),extract('function graphNumber(','function trendPanel('),js.split('\n').find(l=>l.startsWith('function svgEscape(')),tests].join('\n'))(html);
 const cleanCheck=new Function('const powertrains=[["ice"]];'+extract('function cleanTripLocation(','function cleanTrips(')+`
  const fix={latitude:38.7,longitude:-9.2,accuracy:20,timestamp:1000,locality:' Localidade A '};
  const raw={id:'a',start:1000,end:2000,source:'obd',startLocation:fix,endLocation:{...fix,confirmed:true}};
