@@ -203,6 +203,31 @@ class ObdService : Service() {
     }
 
     private data class Reading(val value: Double,val at: Long)
+    private class ControlSamples {
+        private var min: Double?=null
+        private var max: Double?=null
+        private var last: Double?=null
+        private var attempts=0L
+        private var valid=0L
+        private var firstAt=0L
+        private var lastAt=0L
+        private var largestGap=0L
+        fun record(value: Double?,at: Long) {
+            attempts++
+            if(value==null||!value.isFinite())return
+            if(valid==0L)firstAt=at else largestGap=maxOf(largestGap,at-lastAt)
+            lastAt=at;valid++
+            min=min?.let { minOf(it,value) }?:value
+            max=max?.let { maxOf(it,value) }?:value
+            last=value
+        }
+        fun span(): Double=(max?:0.0)-(min?:0.0)
+        fun json(): JSONObject=JSONObject().put("attempts",attempts).put("valid",valid)
+            .put("min",min?:JSONObject.NULL).put("max",max?:JSONObject.NULL).put("last",last?:JSONObject.NULL)
+            .put("meanIntervalMs",if(valid>1)(lastAt-firstAt)/(valid-1) else JSONObject.NULL)
+            .put("maxIntervalMs",if(valid>1)largestGap else JSONObject.NULL)
+    }
+
     private fun runSession(transport: String,address: String,port: Int,powertrain: String) {
         var trip: ObdTrip?=null
         var locationPolicy: TripLocationPolicy?=null
@@ -232,23 +257,32 @@ class ObdService : Service() {
                 if(base==0&&result.isEmpty()){protection="Proteção OBD: ECU sem resposta. Confirma a ignição antes de ligar novamente.";return}
                 supported.addAll(result)
             }
-            val pedalPid=listOf(0x5A,0x49,0x4A,0x4B).firstOrNull { it in supported }
+            val pedalPids=listOf(0x5A,0x49,0x4A,0x4B).filter { it in supported }
             val candidates=ObdProtocol.PIDS.filter { it.id in supported }
             if(candidates.isEmpty())throw IOException("Nenhum dos PIDs disponíveis está implementado")
             val priority=mutableSetOf("speed","rpm","fuelRate")
-            candidates.firstOrNull { it.id==pedalPid }?.let { priority.add(it.key) }
+            // Read every advertised pedal channel and the actual gear at dashboard cadence.
+            // A4 is the engaged gear. PID 65 is only a recommendation / auxiliary status.
+            candidates.filter { it.id in pedalPids || it.id==0xA4 }.forEach { priority.add(it.key) }
             // Keep the torque pair close to the RPM sample so derived kW/HP/CV
             // do not routinely expire while rotating slower PIDs.
             if(supported.contains(0x0C)&&supported.contains(0x62)&&supported.contains(0x63)){
                 priority.add("torquePercent");priority.add("torqueReference")
             }
-            val fast=candidates.filter { it.key in priority }
+            val fastOrder=listOf("speed","gear","acceleratorRelative","acceleratorD","acceleratorE","acceleratorF","rpm","fuelRate","torquePercent","torqueReference")
+            val fast=candidates.filter { it.key in priority }.sortedBy { fastOrder.indexOf(it.key) }
             val fuelLevelPid=candidates.firstOrNull { it.key=="fuelLevel" }
             // Sample actual/recommended gear independently at a bounded cadence.
             // Neither gear, clutch status nor any auxiliary input is used for parking safety.
-            val driveInfoCandidates=candidates.filter { it.id==0xA4||it.id==0x65 }
+            val driveInfoCandidates=candidates.filter { it.id==0x65 }
             val driveInfoKeys=driveInfoCandidates.flatMap { ObdProtocol.sensorFields(it) }.toSet()
-            var driveInfoIndex=0
+            val fastGearKeys=candidates.filter { it.id==0xA4 }.flatMap { ObdProtocol.sensorFields(it) }.toSet()
+            val pedalKeys=candidates.filter { it.id in pedalPids }.map { it.key }.toSet()
+            var activePedal: String?=null
+            // Aggregate controls across the connected session, not only the stationary scan.
+            // No location, VIN, adapter address, or individual trip samples are retained here.
+            val trackedKeys=pedalKeys+setOf("gear","recommendedGear","driverDemandTorque","throttle","relativeThrottle","commandedThrottle","speed","rpm")
+            val controlSamples=linkedMapOf<String,ControlSamples>()
             var lastDriveInfo=0L
             val rest=candidates.filterNot { it in fast || it.key=="fuelLevel" || it in driveInfoCandidates }
             val boostReference=rest.firstOrNull { it.key=="baro" }?.takeIf { rest.any { it.key=="map" } }
@@ -284,9 +318,9 @@ class ObdService : Service() {
                     lastExtended=now
                     listOf(extendedCandidates[extendedIndex++%extendedCandidates.size])
                 }else emptyList()
-                val driveInfo=if(driveInfoCandidates.isNotEmpty()&&now-lastDriveInfo>=900L){
+                val driveInfo=if(driveInfoCandidates.isNotEmpty()&&now-lastDriveInfo>=2000L){
                     lastDriveInfo=now
-                    listOf(driveInfoCandidates[driveInfoIndex++%driveInfoCandidates.size])
+                    driveInfoCandidates
                 }else emptyList()
                 val cycle=fast+slow+boostPair+extended+driveInfo
                 for(pid in cycle){
@@ -301,6 +335,7 @@ class ObdService : Service() {
                     for(key in ObdProtocol.sensorFields(pid)){
                         val v=decoded[key]
                         if(v==null)readings.remove(key)else readings[key]=Reading(v,at)
+                        if(key in trackedKeys)controlSamples.getOrPut(key){ControlSamples()}.record(v,at)
                     }
                     if(decoded.isNotEmpty())lastGood=at
                     if(pid.key=="speed"&&value!=null){
@@ -310,8 +345,20 @@ class ObdService : Service() {
                         previousSpeed=sample
                     }
                     if(at-lastGood>10000){protection="Proteção OBD: ECU deixou de responder.";return}
-                    val raw=readings.filter { (k,v)->at-v.at<=when(k){"speed","rpm","fuelRate"->3000L;"fuelLevel"->30000L;else->if(k in driveInfoKeys)4000L else if(k in extendedKeys)30000L else 12000L} }.mapValues { it.value.value }
+                    val raw=readings.filter { (k,v)->at-v.at<=when(k){"speed","rpm","fuelRate"->3000L;"fuelLevel"->30000L;else->if(k in fastGearKeys || k in pedalKeys)2000L else if(k in driveInfoKeys)4000L else if(k in extendedKeys)30000L else 12000L} }.mapValues { it.value.value }
                     val values=ObdProtocol.derived(raw).toMutableMap()
+                    val freshPedals=raw.filterKeys { it in pedalKeys }
+                    val pedalSpans=controlSamples.filterKeys { it in pedalKeys }.mapValues { it.value.span() }
+                    activePedal=ObdProtocol.selectPedalChannel(activePedal,freshPedals,pedalSpans)
+                    values.remove("accelerator")
+                    activePedal?.let { key -> freshPedals[key]?.let { values["accelerator"]=it } }
+                    val activePedalPid=candidates.firstOrNull { it.key==activePedal && it.id in pedalPids }?.id
+                    val pedalStatus=when {
+                        activePedal==null -> "no-reading"
+                        activePedalPid==0x5A -> "relative"
+                        (activePedal?.let { pedalSpans[it] }?:0.0)>=2.0 -> "absolute-varying"
+                        else -> "absolute-unverified"
+                    }
                     // Conservative ICE-only heuristic, not ignition detection. Never stop solely for zero RPM.
                     val stationary=raw["speed"]==0.0 && raw["rpm"]==0.0
                     val voltage=readings["voltage"]?.takeIf { at-it.at<=12000 }?.value
@@ -362,7 +409,10 @@ class ObdService : Service() {
                     val frame=ObdRuntime.status("connected",identity,if(values.isEmpty())"Ligado · à espera de dados" else "Ligado · leituras OBD-II")
                         .put("values",JSONObject().apply { for ((key, value) in values) put(key, value) }).put("supported",JSONArray((advertised+if(supported.contains(0x0D))setOf("acceleration","gLongitudinal")else emptySet()).toList()))
                         .put("pids",pidList).put("sequence",++frameCount).put("timestamp",System.currentTimeMillis())
-                        .put("recording",trip!=null).put("acceleratorPid",pedalPid?.let { "%02X".format(it) } ?: "")
+                        .put("recording",trip!=null).put("acceleratorPid",activePedalPid?.let { "%02X".format(it) } ?: "")
+                        .put("acceleratorStatus",pedalStatus)
+                        .put("controlSamples",JSONObject().apply { for((key,stats) in controlSamples)put(key,stats.json()) })
+                        .put("brakePedalStatus","no-standard-reading")
                         .put("fuelLevelStatus",if(fuelLevelPid==null)"unsupported" else if(raw.containsKey("fuelLevel"))"available" else if(lastFuelLevelAttempt==null)"waiting" else "no-reading")
                         .put("fuelLevelDetail",fuelLevelDetail)
                     ObdRuntime.publish(token,frame)
@@ -403,6 +453,7 @@ class ObdService : Service() {
                                     for(key in ObdProtocol.sensorFields(known)){
                                         val v=decoded[key]
                                         if(v==null)readings.remove(key)else readings[key]=Reading(v,at)
+                                        if(key in trackedKeys)controlSamples.getOrPut(key){ControlSamples()}.record(v,at)
                                     }
                                     if(decoded.isNotEmpty())lastGood=at
                                 }

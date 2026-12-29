@@ -335,6 +335,22 @@ public final class ObdProtocol {
             default: return null;
         }
     }
+    /**
+     * Select only genuine, freshly decoded pedal channels. Absolute channels can
+     * have a nonzero resting value. A span >=2 percentage points is evidence
+     * of meaningful variation, not evidence of full travel or a calibration.
+     * Keep an already responsive source stable; never use throttle or torque as pedal position.
+     */
+    public static String selectPedalChannel(String previous, Map<String,Double> fresh, Map<String,Double> spans) {
+        String[] channels={"acceleratorRelative","acceleratorD","acceleratorE","acceleratorF"};
+        if(fresh.containsKey(channels[0]))return channels[0];
+        if(previous!=null&&fresh.containsKey(previous)&&spans.getOrDefault(previous,0.0)>=2.0)return previous;
+        for(String channel:channels)if(fresh.containsKey(channel)&&spans.getOrDefault(channel,0.0)>=2.0)return channel;
+        // Hold the previous channel while it is fresh; don't switch on noise.
+        if(previous!=null&&fresh.containsKey(previous))return previous;
+        for(String channel:channels)if(fresh.containsKey(channel))return channel;
+        return null;
+    }
     public static Map<String,Double> derived(Map<String,Double> raw) {
         Map<String,Double> out=new LinkedHashMap<>();
         for(Pid p:PIDS)for(String key:sensorFields(p))if(!key.equals("monitorStatus")&&raw.containsKey(key))out.put(key,raw.get(key));
