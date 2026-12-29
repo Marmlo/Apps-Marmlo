@@ -35,6 +35,7 @@ jobs:
           node tools/test-projection-controls.mjs
           node tools/test-navigation.mjs
           node tools/test-revline.mjs
+          TZ=Europe/Lisbon node tools/test-statistics.mjs
           node tools/test-garage.mjs
           node tools/test-studio-sync.mjs
           node tools/test-obd-studio.mjs
