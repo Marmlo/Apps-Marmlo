@@ -69,6 +69,15 @@ check(flatten(row).filter(e=>e.text==='Local não registado').length===2,'no fab
 check(find(row,'trip-map-slot').children[1].text==='Sem dados de localização registados.','map placeholder only');
 check(flatten(row).some(e=>e.text==='OBD real · Proteção OBD'),'source and trip status visible');
 row.onclick();check(selectedTripId===sample.id&&tripView==='summary'&&draws===1,'opening row selects correct trip');
+const fix={latitude:38.7,longitude:-9.2,accuracy:25,timestamp:sample.start,locality:'Localidade A'};
+const located={...sample,startLocation:fix,endLocation:{...fix,locality:'Localidade B',timestamp:sample.end,confirmed:true}};
+check(flatten(tripCard(located)).some(e=>e.text==='Localidade A'),'real departure locality in history');
+check(flatten(tripRoute(located)).some(e=>e.text==='Localidade B'),'real arrival locality in details');
+check(find(tripCard(located),'trip-map-slot').children[1].text.startsWith('2 de 2'),'location placeholder does not claim a route');
+check(tripEndpoint({...located,endLocation:{...located.endLocation,confirmed:false}},'end')[0]==='Última localização','uncertain arrival is last known position');
+check(tripEndpoint({...located,endReason:'interrupted'},'end')[0]==='Última localização','recovered checkpoint is not a confirmed arrival');
+check(tripEndpoint({...located,startLocation:{...fix,locality:'',accuracy:350}},'start')[1]==='≈ 38.700, -9.200','coordinate fallback with uncertainty');
+check(tripEndpoint({...located,live:true},'end')[1]==='Em curso','do not claim a destination mid-trip');
 const liveRow=tripCard({...sample,live:true});
 check(liveRow.klass.includes('trip-in-progress')&&flatten(liveRow).some(e=>e.text==='Em curso'),'current trip clearly marked');
 const pts=[{label:'1',full:'1/12',value:1},{label:'2',full:'2/12',value:2}];
@@ -93,4 +102,14 @@ function flatten(node){return [node,...node.children.flatMap(flatten)]}
 function find(node,klass){return flatten(node).find(e=>e.klass.split(' ').includes(klass))}
 `;
 const count=new Function('html',[stubs,extract('function dateKey(','function allStatTrips('),extract('function filterByBounds(','function filteredTrips('),extract('function statDate(','function statsBins('),extract('function statMetrics(','function aggregateTrips('),extract('function statChartDefaults(','function vehiclePicker('),extract('function previousStatsBounds(','function tripChart('),extract('function tripStatus(','function refreshStatisticsView('),extract('function graphNumber(','function trendPanel('),js.split('\n').find(l=>l.startsWith('function svgEscape(')),tests].join('\n'))(html);
-console.log(count+' Statistics assertions passed');
+const cleanCheck=new Function('const powertrains=[["ice"]];'+extract('function cleanTripLocation(','function cleanTrips(')+`
+ const fix={latitude:38.7,longitude:-9.2,accuracy:20,timestamp:1000,locality:' Localidade A '};
+ const raw={id:'a',start:1000,end:2000,source:'obd',startLocation:fix,endLocation:{...fix,confirmed:true}};
+ const t=cleanTrip(raw);
+ if(t.startLocation.locality!=='Localidade A'||!t.endLocation.confirmed)throw Error('preserve OBD endpoints through normalization');
+ if(cleanTrip({...raw,source:'simulation'}).startLocation!==null)throw Error('simulation must not import GPS');
+ if(cleanTrip({...raw,startLocation:{...fix,latitude:200}}).startLocation!==null)throw Error('reject malformed coordinates');
+ if(cleanTrip({...raw,endLocation:{...fix,accuracy:5000}}).endLocation!==null)throw Error('reject invalid accuracy');
+ if(cleanTrip({id:'b',start:1,end:2,source:'obd'}).startLocation!==null)throw Error('legacy trip has no fabricated GPS');
+`);cleanCheck();
+console.log((count+5)+' Statistics assertions passed');

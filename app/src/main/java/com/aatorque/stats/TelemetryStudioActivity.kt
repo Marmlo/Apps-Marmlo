@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import com.aatorque.stats.obd.ObdRuntime
 import com.aatorque.stats.obd.ObdService
 import com.aatorque.stats.obd.ObdTripJournal
+import com.aatorque.stats.obd.TripLocationTracker
 import org.json.JSONArray
 import org.json.JSONObject
 import android.content.Intent
@@ -42,6 +43,13 @@ class TelemetryStudioActivity : AppCompatActivity() {
     private var checkingUpdates = false
     private val bluetoothPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) Toast.makeText(this, "Permissão Bluetooth necessária para ligar o adaptador", Toast.LENGTH_SHORT).show()
+    }
+
+    private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        val granted=TripLocationTracker.granted(this)
+        ObdRuntime.setTripLocationEnabled(this,granted)
+        if(granted) Toast.makeText(this,"Localização autorizada. Volta a ligar o OBD para ativar.",Toast.LENGTH_LONG).show()
+        else Toast.makeText(this,"Localização não autorizada. OBD continua disponível.",Toast.LENGTH_SHORT).show()
     }
 
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
@@ -208,6 +216,21 @@ class TelemetryStudioActivity : AppCompatActivity() {
     private inner class StudioBridge {
         @JavascriptInterface
         fun obdSnapshot(): String = StudioParking.mergeHostFuel(ObdRuntime.read(this@TelemetryStudioActivity))
+
+        @JavascriptInterface
+        fun obdLocationStatus(): String = TripLocationTracker.status(this@TelemetryStudioActivity).toString()
+
+        @JavascriptInterface
+        fun obdLocationEnable(enabled: Boolean) {
+            runOnUiThread {
+                if(isDestroyed||!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))return@runOnUiThread
+                if(!enabled)ObdRuntime.setTripLocationEnabled(this@TelemetryStudioActivity,false)
+                else if(TripLocationTracker.granted(this@TelemetryStudioActivity)) {
+                    ObdRuntime.setTripLocationEnabled(this@TelemetryStudioActivity,true)
+                    Toast.makeText(this@TelemetryStudioActivity,"Volta a ligar o OBD para ativar a localização.",Toast.LENGTH_LONG).show()
+                } else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION))
+            }
+        }
 
         @JavascriptInterface
         fun obdSensorScanStart(): Boolean = ObdRuntime.requestSensorScan(this@TelemetryStudioActivity)

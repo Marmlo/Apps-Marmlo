@@ -57,6 +57,7 @@ class ObdService : Service() {
     private var token=0L
     private var identity=""
     private var wake: PowerManager.WakeLock?=null
+    private var locationTracker: TripLocationTracker?=null
 
     override fun onBind(intent: Intent?): IBinder?=null
 
@@ -77,8 +78,25 @@ class ObdService : Service() {
         val powertrain=intent.getStringExtra("powertrain").orEmpty().takeIf { it in powertrains }?:"ice"
         try {
             val notification=notification()
-            if(Build.VERSION.SDK_INT>=29)startForeground(NOTIFICATION_ID,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
-            else startForeground(NOTIFICATION_ID,notification)
+            val wantLocation=ObdRuntime.tripLocationEnabled(this)&&TripLocationTracker.granted(this)&&TripLocationTracker.available(this)
+            var captureLocation=false
+            if(Build.VERSION.SDK_INT>=29) {
+                val connected=ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                if(wantLocation) {
+                    captureLocation=runCatching {
+                        startForeground(NOTIFICATION_ID,notification,connected or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+                        true
+                    }.getOrDefault(false)
+                }
+                if(!captureLocation)startForeground(NOTIFICATION_ID,notification,connected)
+            } else {
+                startForeground(NOTIFICATION_ID,notification)
+                captureLocation=wantLocation
+            }
+            if(captureLocation) {
+                locationTracker=TripLocationTracker(this)
+                runCatching { locationTracker?.start() }
+            }
             val manager=getSystemService(PowerManager::class.java) ?: error("PowerManager indisponível")
             wake=manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"AutoTelemetry:OBD").apply { setReferenceCounted(false);acquire(6*60*60*1000L) }
         } catch(e: Exception) {
@@ -112,6 +130,7 @@ class ObdService : Service() {
     private fun closeConnection(){runCatching { connection?.close() }}
     override fun onDestroy(){
         stopping.set(true);closeConnection()
+        locationTracker?.close()
         if(started) {
             // If stopped externally while active, do not leave old values on the dashboard.
             val state=runCatching { JSONObject(ObdRuntime.read(this)).optString("state") }.getOrDefault("")
@@ -186,6 +205,7 @@ class ObdService : Service() {
     private data class Reading(val value: Double,val at: Long)
     private fun runSession(transport: String,address: String,port: Int,powertrain: String) {
         var trip: ObdTrip?=null
+        var locationPolicy: TripLocationPolicy?=null
         var error: String?=null
         var protection: String?=null
         var parkedSince: Long?=null
@@ -309,9 +329,21 @@ class ObdService : Service() {
                     if(trip==null&&(values["speed"]?:0.0)>1){
                         justStarted=true
                         trip=ObdTrip(identity,powertrain,System.currentTimeMillis());checkpointAt=at
+                        if(locationTracker!=null&&ObdRuntime.tripLocationEnabled(this)) {
+                            locationPolicy=TripLocationPolicy(at)
+                            locationPolicy?.observe(locationTracker?.recent(at),at,values["speed"]?:0.0)
+                            trip?.startLocation=TripLocationTracker.json(locationPolicy?.start())
+                            trip?.endLocation=TripLocationTracker.json(locationPolicy?.end(),false)
+                        }
                         trip?.let { if(!ObdTripJournal.checkpoint(this,it.envelope()))throw IOException("Não foi possível guardar a viagem") }
                     }
                     trip?.let {
+                        if(pid.key=="speed"&&value!=null&&locationPolicy!=null) {
+                            val policy=locationPolicy!!
+                            policy.observe(locationTracker?.recent(at),at,value)
+                            it.startLocation=TripLocationTracker.json(policy.start())
+                            it.endLocation=TripLocationTracker.json(policy.end(),policy.confirmed())
+                        }
                         it.sample(System.currentTimeMillis(),if(justStarted)0.0 else dt,values)
                         values.putAll(it.metrics())
                         if(at-checkpointAt>=5000){if(!ObdTripJournal.checkpoint(this,it.envelope()))throw IOException("Não foi possível guardar a viagem");checkpointAt=at}
@@ -395,6 +427,19 @@ class ObdService : Service() {
             sensorScan?.let { scan ->
                 scan.finish("interrupted")
                 ObdRuntime.publishSensorScan(this,token,JSONObject(scan.snapshot(System.currentTimeMillis())),true)
+            }
+            locationTracker?.close()
+            // Persist first, so even a failed or slow geocoder cannot lose the GPS points.
+            // Resolution is bounded and happens only after OBD sampling has ended.
+            if(trip!=null&&locationPolicy!=null) {
+                val policy=locationPolicy!!
+                trip!!.startLocation=TripLocationTracker.json(policy.start())
+                trip!!.endLocation=TripLocationTracker.json(policy.end(),policy.confirmed())
+                ObdTripJournal.checkpoint(this,trip!!.envelope())
+                if(ObdRuntime.tripLocationEnabled(this)&&(policy.start()!=null||policy.end()!=null))runCatching {
+                    val resolved=TripLocationTracker.resolve(this,policy)
+                    trip!!.startLocation=resolved.first;trip!!.endLocation=resolved.second
+                }
             }
             ObdRuntime.persistSessionDiagnostic(this,token)
             val reason=if(error!=null)"connection-lost" else if(protection!=null)"protected" else "session-ended"

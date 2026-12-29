@@ -21,6 +21,9 @@ object ObdRuntime {
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("obd_runtime", Context.MODE_PRIVATE)
 
+    fun tripLocationEnabled(c: Context) = prefs(c).getBoolean("trip_location",false)
+    fun setTripLocationEnabled(c: Context, enabled: Boolean) { prefs(c).edit().putBoolean("trip_location",enabled).apply() }
+
     @Synchronized fun begin(c: Context, identity: String): Long? {
         if(reserved!=null)return null
         generation++
@@ -164,6 +167,8 @@ object ObdTripJournal {
 
 /** Motion-started session, never interprets zero RPM as ignition off. */
 internal class ObdTrip(private val identity: String, private val powertrain: String, private val started: Long) {
+    var startLocation: JSONObject?=null
+    var endLocation: JSONObject?=null
     private val id=UUID.randomUUID().toString()
     private var end=started
     private var duration=0.0
@@ -226,6 +231,8 @@ internal class ObdTrip(private val identity: String, private val powertrain: Str
             .put("rpmSum",rpmSum).put("rpmSeconds",rpmSeconds).put("maxCoolant",maxCoolant?:JSONObject.NULL)
             .put("maxPower",maxPower?:JSONObject.NULL).put("powertrain",powertrain)
             .put("source","obd").put("endReason",reason).put("samplesV2",JSONArray(samples.toList()))
+        startLocation?.let { t.put("startLocation",it) }
+        endLocation?.let { t.put("endLocation",it) }
         return JSONObject().put("identity",identity).put("trip",t)
     }
 }
