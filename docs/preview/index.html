@@ -761,7 +761,27 @@ body.projection.projection-glance-only[data-view=stats] #stats,body.projection.p
 #statsRoot .trip-map-detail{display:grid;grid-template-columns:1fr;gap:10px;align-items:start}
 #statsRoot .route-map-panel,#statsRoot .route-linked-charts{min-width:0;padding:9px;border:1px solid var(--app-line);border-radius:11px;background:var(--app-panel)}
 #statsRoot .route-map-surface{background:#142125;border-radius:8px;overflow:hidden;touch-action:pan-y}
-#statsRoot .route-map-surface svg{display:block;width:100%;height:auto;cursor:crosshair}
+#statsRoot .route-map-surface svg{display:block;width:100%;height:auto;cursor:crosshair;transform-origin:center}
+#statsRoot .route-map-surface{touch-action:none;overscroll-behavior:contain}
+#statsRoot .route-map-surface.is-dragging svg{cursor:grabbing}
+#statsRoot .route-map-toolbar{gap:7px}
+#statsRoot .route-map-options,#statsRoot .route-replay-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#statsRoot .route-map-options{margin:0 0 7px}
+#statsRoot .route-map-options select,#statsRoot .route-replay-controls select{flex:1;min-width:0;min-height:36px;font-size:12px;padding:4px 8px}
+#statsRoot .route-map-controls button,#statsRoot .route-replay-controls button{font-size:12px;min-height:36px}
+#statsRoot .route-map-controls button[aria-pressed=true],#statsRoot .route-replay-controls button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+#statsRoot .route-map-legend{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:6px 0}
+#statsRoot .route-map-legend .legend-bin{min-width:0;font-size:10px;font-variant-numeric:tabular-nums;color:var(--app-muted);display:grid;gap:3px;text-align:center}
+#statsRoot .route-map-legend .legend-bin i{height:5px;border-radius:4px}
+#statsRoot .route-map-key{font-size:10px;color:var(--app-muted);margin:0 0 4px;line-height:1.35}
+#statsRoot .route-map-readout{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+#statsRoot .route-map-metric{font-size:13px;font-variant-numeric:tabular-nums}
+#statsRoot .route-map-surface svg[data-theme=light] .route-base-tile{filter:grayscale(1) contrast(.9)}
+#statsRoot .route-map-surface svg[data-theme=dark] .route-base-tile{filter:grayscale(1) invert(1) brightness(.77) contrast(1.15)}
+#statsRoot .route-map-info .route-replay-controls{margin-top:3px}
+#statsRoot .route-replay-controls button:first-child{min-width:86px}
+#statsRoot .route-map-controls{flex-wrap:wrap}
+#statsRoot .route-map-time{overflow-wrap:anywhere}
 #statsRoot .route-map-toolbar,#statsRoot .route-map-controls,#statsRoot .route-map-timeline{display:flex;align-items:center;gap:5px}
 #statsRoot .route-map-toolbar{justify-content:space-between;margin-bottom:6px;flex-wrap:wrap}
 #statsRoot .route-map-controls button,#statsRoot .route-map-toolbar>button,#statsRoot .route-map-timeline button{min-height:36px;padding:4px 8px}
@@ -1492,7 +1512,7 @@ function drawThemeOptions(){const target=$('themeOptions'),u=cfg.ui,o=u.themeOpt
 function appearance(){for(const e of observedInstruments){e._painted=false;e._renderKey=null}const u=cfg.ui;u.themeOptions=cleanThemes(u.themeOptions);const o=u.themeOptions[u.theme];document.body.dataset.themeId=u.themeId;rememberTheme(u);$('activeThemeName').textContent=themeLibrary[u.themeId].name;for(const k of ['roundness','border','labels','glow','ticks','frame','stripes','italic','graph','glass','aura','hud','shape','spectrum','motion','preset','rim','light','needle','face','digits','texture'])delete document.body.dataset['theme'+k[0].toUpperCase()+k.slice(1)];for(const [k,v] of Object.entries(o))document.body.dataset['theme'+k[0].toUpperCase()+k.slice(1)]=String(v);document.body.classList.toggle('light',u.background==='white');if(window.AutoTelemetryAndroid)window.AutoTelemetryAndroid.setSystemBars(u.background==='white');document.body.classList.toggle('racing',u.theme==='racing');document.body.classList.toggle('futurista',u.theme==='futurista');document.body.classList.toggle('retro',u.theme==='retro');document.body.style.setProperty('--accent',u.accent);document.body.style.setProperty('--secondary',u.secondary);$('background').value=u.background;$('accent').value=u.accent;$('secondary').value=u.secondary;$('accentHex').textContent=u.accent.toUpperCase();$('secondaryHex').textContent=u.secondary.toUpperCase();document.querySelectorAll('[data-theme]').forEach(b=>{b.classList.toggle('active',b.dataset.theme===u.theme);b.setAttribute('aria-pressed',String(b.dataset.theme===u.theme))});if(!projectionMode||projectionFull){drawThemeLibrary();drawThemeOptions();drawThemePreview()}readings()}
 let editing=false;const mq=matchMedia('(orientation:landscape) and (max-height:600px)');
 const routeLabels={dash:'Dashboards',mycar:'My Car',stats:'Statistics',settings:'Settings'};
-const revlineVersion='v0.20.8';
+const revlineVersion='v0.20.9';
 const routeIcons={
  dash:'<path d="M5.6 19a9 9 0 1 1 12.8 0"/><path d="M6.3 13H8M12 6v1.7M17.7 13H16M12 13l4-4.5M9 19h6"/><circle cx="12" cy="13" r="1.5" fill="currentColor" stroke="none"/>',
  mycar:'<path d="M5 10 6.6 5.8a1.8 1.8 0 0 1 1.7-1.2h7.4a1.8 1.8 0 0 1 1.7 1.2L19 10M5 10h14a2 2 0 0 1 2 2v5H3v-5a2 2 0 0 1 2-2ZM5 17v2.5m14-2.5v2.5M6.5 13.5h2m7 0h2M10.5 15h3"/>',
@@ -2388,62 +2408,96 @@ function mapTiles(c){
 }
 function mapClosestIndex(values,target){let best=-1,dist=Infinity;for(let i=0;i<values.length;i++){const d=Math.abs(values[i]-target);if(d<dist){best=i;dist=d}}return best}
 function routeSampleIndex(points,timestamp,t){const ts=points.map(p=>t.start+p.time*1000),i=mapClosestIndex(ts,timestamp);const tolerance=Math.max(3000,Math.min(60000,mapMedianInterval(ts)/2+1000));return i>=0&&Math.abs(ts[i]-timestamp)<=tolerance?i:-1}
-function mapSvg(data,projection,c,token='',interactive=false){
+function routeMapPrefs(){
+ try{const p=JSON.parse(localStorage.getItem('revline.routeMap')||'{}');return {theme:p.theme==='light'?'light':'dark',metric:['speed','rpm','fuel','temp','plain'].includes(p.metric)?p.metric:'speed',rate:[1,5,10,20].includes(p.rate)?p.rate:5}}catch(e){return {theme:'dark',metric:'speed',rate:5}}
+}
+function saveRouteMapPrefs(p){try{localStorage.setItem('revline.routeMap',JSON.stringify(p))}catch(e){}}
+function mapReplayIndex(times,clock){let lo=0,hi=times.length;while(lo<hi){const mid=(lo+hi)>>1;if(times[mid]<=clock)lo=mid+1;else hi=mid}return Math.max(0,lo-1)}
+function mapMetricStyle(t,data,metric){
+ const desc={speed:[1,'Velocidade','km/h'],rpm:[2,'RPM','rpm'],fuel:[3,'Combustível','L/h'],temp:[5,'Temperatura','°C']}[metric];
+ if(!desc)return {metric:'plain',colors:[],values:[],bins:[],unit:'',label:'Percurso'};
+ const [key,label,unit]=desc,points=tripChartPoints(t,key),times=points.map(p=>t.start+p.time*1000),tolerance=Math.max(3000,Math.min(60000,mapMedianInterval(times)/2+1000));
+ const values=data.route.map(p=>{if(!times.length)return null;const a=mapReplayIndex(times,p[0]),b=Math.min(times.length-1,a+1),i=Math.abs(times[a]-p[0])<=Math.abs(times[b]-p[0])?a:b;return Math.abs(times[i]-p[0])<=tolerance&&Number.isFinite(points[i].value)?points[i].value:null});
+ const known=values.filter(Number.isFinite),min=known.length?Math.min(...known):0,max=known.length?Math.max(...known):0,palette=['#5599f6','#38c8e7','#46c58b','#efa849','#ed6c85'],bins=palette.map((color,i)=>({color,low:min+(max-min)*i/5,high:min+(max-min)*(i+1)/5}));
+ const colors=values.map((v,i)=>{const prev=values[i-1];if(!Number.isFinite(v)||!Number.isFinite(prev))return '#8996a3';const avg=(v+prev)/2;return palette[max===min?2:Math.min(4,Math.max(0,Math.floor((avg-min)/(max-min)*5)))]});
+ return {metric,colors,values,bins:known.length?bins:[],unit,label};
+}
+function mapSvg(data,projection,c,token='',interactive=false,options={}){
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 '+c.w+' '+c.h);svg.setAttribute('role','img');svg.setAttribute('aria-label',data.complete?'Percurso GPS registado':'Localizações registadas, sem percurso completo');
- let s='<rect width="'+c.w+'" height="'+c.h+'" fill="var(--map-ground,#142125)"/>';
+ const light=options.theme==='light',ground=light?'#e8ebee':'#10181e',ink=light?'#263742':'#dbe7ea',outline=light?'#fff':'#091116',routeColor=light?'#157b71':'#64e3c2';svg.setAttribute('data-theme',light?'light':'dark');
+ let s='<rect width="'+c.w+'" height="'+c.h+'" fill="'+ground+'"/>';
  for(let x=0;x<c.w;x+=40)s+='<path d="M'+x+' 0V'+c.h+'" stroke="#8ba4ad" stroke-opacity=".13"/>';
  for(let y=0;y<c.h;y+=40)s+='<path d="M0 '+y+'H'+c.w+'" stroke="#8ba4ad" stroke-opacity=".13"/>';
  if(token&&/^[a-f0-9]{32}$/.test(token)) for(const tile of mapTiles(c))s+='<image class="route-base-tile" href="/studio/maptiles/'+tile.z+'/'+tile.x+'/'+tile.y+'.png?token='+token+'" x="'+tile.left+'" y="'+tile.top+'" width="256" height="256"/>';
  const xy=projection.points.map(p=>mapScreen(p,c));
  if(data.complete&&xy.length){const missing=new Set((data.gaps||[]).map(g=>g.index)),point=p=>p[0].toFixed(2)+' '+p[1].toFixed(2),d=xy.map((p,i)=>(i&&!missing.has(i)?'L':'M')+point(p)).join(' ');
  for(const i of missing){s+='<path d="M'+point(xy[i-1])+' L'+point(xy[i])+'" stroke="#e7a65a" stroke-width="3" stroke-dasharray="5 6" fill="none" stroke-linecap="round"/>'}
- s+='<path d="'+d+'" stroke="#0a1519" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="'+d+'" stroke="#64e3c2" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'}
+ s+='<path d="'+d+'" stroke="'+outline+'" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
+ if(options.colors?.length){const paths=new Map();for(let i=1;i<xy.length;i++){if(missing.has(i))continue;const color=options.colors[i]||'#8996a3';paths.set(color,(paths.get(color)||'')+' M'+point(xy[i-1])+' L'+point(xy[i]))}for(const [color,path] of paths)s+='<path d="'+path+'" stroke="'+color+'" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'}
+ else s+='<path d="'+d+'" stroke="'+routeColor+'" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'}
  const stops=data.complete?[projection.points[0],projection.points.at(-1)]:projection.endpoints;
  for(let i=0;i<2;i++){if(!stops[i])continue;const [x,y]=mapScreen(stops[i],c);s+='<circle cx="'+x+'" cy="'+y+'" r="9" stroke="#fff" stroke-width="2" fill="'+(i?'#e7a65a':'#246f61')+'"/><text x="'+x+'" y="'+(y+3.5)+'" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">'+(i?'B':'A')+'</text>'}
  if(interactive)s+='<circle class="route-map-marker" cx="0" cy="0" r="8" fill="#fff" stroke="#0b9f82" stroke-width="4"/>';
- if(interactive)s+='<text x="'+(c.w-17)+'" y="24" font-size="15" text-anchor="end" fill="#b9c9cf">N ↑</text>';
+ if(interactive)s+='<text x="'+(c.w-17)+'" y="24" font-size="15" text-anchor="end" fill="'+ink+'">N ↑</text>';
  // True scale at camera latitude (Web Mercator).
  const meters=40075016.686*Math.cos(Math.atan(Math.sinh(Math.PI*(1-2*c.y))))/(256*2**c.z),target=meters*c.w*.15,scale=10**Math.floor(Math.log10(Math.max(1,target))),m=Math.max(1,Math.floor(target/scale)*scale),px=m/meters;
- if(interactive&&Number.isFinite(px)&&px<c.w*.4)s+='<path d="M14 '+(c.h-16)+'h'+px+'" stroke="#dbe7ea" stroke-width="2"/><text x="14" y="'+(c.h-22)+'" fill="#dbe7ea" font-size="10">'+(m>=1000?m/1000+' km':m+' m')+'</text>';
+ if(interactive&&Number.isFinite(px)&&px<c.w*.4)s+='<path d="M14 '+(c.h-16)+'h'+px+'" stroke="'+ink+'" stroke-width="2"/><text x="14" y="'+(c.h-22)+'" fill="'+ink+'" font-size="10">'+(m>=1000?m/1000+' km':m+' m')+'</text>';
  svg.innerHTML=s;return svg
 }
 function openTripMap(t){if(!statsTripDetailsAllowed()||!tripMapData(t).complete)return;selectedTripId=t.id;tripView='map';tripMapSelected=0;drawMyCar();if(expanded())$('carTools').scrollTop=0;else window.scrollTo(0,0)}
 function tripMapSlot(t){
  const data=tripMapData(t),p=mapProjectData(data),canOpen=data.complete&&statsTripDetailsAllowed(),box=canOpen?btn('',()=>openTripMap(t),'trip-map-slot map-open'):el('section','trip-map-slot map-unavailable');
  const count=data.endpoints.filter(Boolean).length;box.setAttribute('aria-label',canOpen?'Abrir análise do percurso':data.complete?'Detalhe do percurso disponível quando estacionado':'Percurso indisponível');
- if(p.points.length){box.append(mapSvg(data,p,mapCamera(p.points,320,170)),el('span','map-preview-label',canOpen?(data.gaps.length?'Ver percurso · falhas GPS ›':'Ver percurso ›'):data.complete?'Percurso · detalhe quando estacionado':count+' de 2 localizações · sem percurso completo'))}
+ if(p.points.length){box.append(mapSvg(data,p,mapCamera(p.points,320,170),'',false,{theme:routeMapPrefs().theme}),el('span','map-preview-label',canOpen?(data.gaps.length?'Ver percurso · falhas GPS ›':'Ver percurso ›'):data.complete?'Percurso · detalhe quando estacionado':count+' de 2 localizações · sem percurso completo'))}
  else box.append(el('strong','','Percurso'),el('span','sub',t.overviewHasRoute?'Percurso guardado · análise quando estacionado':'Sem dados de localização registados.'));
  return box
 }
 function tripMapDetail(t){
- const data=tripMapData(t);if(!data.complete)return tripMapSlot(t);
- const proj=mapProjectData(data),wrap=el('section','trip-map-detail'),mapPanel=el('div','route-map-panel'),surface=el('div','route-map-surface'),toolbar=el('div','route-map-toolbar'),info=el('div','route-map-info'),chartPanel=el('div','route-linked-charts'),slider=el('input','route-time-scrub'),stamp=el('strong','route-map-time'),note=el('p','sub'),status=el('span','route-map-attribution');
- let c=mapCamera(proj.points),svg=null,token='',index=Math.max(0,Math.min(data.route.length-1,tripMapSelected||0));
- const controls=el('div','route-map-controls'),minus=btn('−',()=>zoom(-1)),plus=btn('+',()=>zoom(1)),fit=btn('Enquadrar',()=>{c=mapCamera(proj.points);renderMap();updateMarker()});
- minus.setAttribute('aria-label','Afastar mapa');plus.setAttribute('aria-label','Aproximar mapa');controls.append(minus,plus,fit);
+ const data=tripMapData(t);if(!data.complete||!statsTripDetailsAllowed())return tripMapSlot(t);
+ const proj=mapProjectData(data),times=data.route.map(p=>p[0]),prefs=routeMapPrefs(),wrap=el('section','trip-map-detail'),mapPanel=el('div','route-map-panel'),surface=el('div','route-map-surface'),toolbar=el('div','route-map-toolbar'),info=el('div','route-map-info'),chartPanel=el('div','route-linked-charts'),slider=el('input','route-time-scrub'),stamp=el('strong','route-map-time'),metricReadout=el('strong','route-map-metric'),note=el('p','sub'),status=el('span','route-map-attribution');
+ let c=mapCamera(proj.points),svg=null,token='',index=Math.max(0,Math.min(data.route.length-1,tripMapSelected||0)),clock=times[index],playing=false,timer=null,lastTick=0,follow=true,style=mapMetricStyle(t,data,prefs.metric),lastChartKey='';
+ const options=el('div','route-map-options'),legend=el('div','route-map-legend'),legendKey=el('p','route-map-key'),controls=el('div','route-map-controls'),replay=el('div','route-replay-controls');
+ function select(label,items,value,change){const e=el('select');e.setAttribute('aria-label',label);for(const [v,name] of items){const o=el('option','',name);o.value=String(v);e.append(o)}e.value=String(value);e.onchange=()=>change(e.value);return e}
+ const theme=select('Tema do mapa',[['dark','Mapa escuro'],['light','Mapa claro']],prefs.theme,v=>{prefs.theme=v;saveRouteMapPrefs(prefs);renderMap();updateMarker()});
+ const metric=select('Cor do percurso',[['speed','Cor · velocidade'],['rpm','Cor · RPM'],['fuel','Cor · combustível'],['temp','Cor · temperatura'],['plain','Cor · uniforme']],prefs.metric,v=>{prefs.metric=v;saveRouteMapPrefs(prefs);style=mapMetricStyle(t,data,v);renderLegend();renderMap();updateMarker()});options.append(theme,metric);
+ const minus=btn('−',()=>zoom(-1)),plus=btn('+',()=>zoom(1)),fit=btn('Enquadrar',()=>{c=mapCamera(proj.points);renderMap();updateMarker()}),detail=btn('Detalhe',()=>{c={...c,z:Math.max(c.z,18),x:proj.points[index][0],y:proj.points[index][1]};setFollow(true);renderMap();updateMarker()});
+ minus.setAttribute('aria-label','Afastar mapa');plus.setAttribute('aria-label','Aproximar mapa');detail.setAttribute('aria-label','Ver detalhe da estrada no ponto selecionado');controls.append(minus,plus,fit,detail);
  const online=btn('Carregar ruas',()=>{if(token){token='';online.textContent='Carregar ruas';renderMap();updateMarker();return}try{token=window.AutoTelemetryAndroid?.obdMapTileToken?.()||''}catch(e){token=''}if(!token){note.textContent='Mapa online indisponível. O percurso continua disponível offline.';return}online.textContent='Ocultar ruas';renderMap();updateMarker()});
  online.hidden=typeof window.AutoTelemetryAndroid?.obdMapTileToken!=='function';toolbar.append(controls,online);
- slider.type='range';slider.min='0';slider.max=String(data.route.length-1);slider.value=String(index);slider.setAttribute('aria-label','Momento da viagem');slider.addEventListener('input',()=>choose(Number(slider.value),true));
- const previous=btn('‹',()=>choose(index-1,true)),next=btn('›',()=>choose(index+1,true));previous.setAttribute('aria-label','Ponto anterior');next.setAttribute('aria-label','Ponto seguinte');
- const timeline=el('div','route-map-timeline');timeline.append(previous,slider,next);info.append(stamp,timeline,note);mapPanel.append(toolbar,surface,status,info);wrap.append(mapPanel,chartPanel);
- function zoom(delta){const z=Math.max(0,Math.min(19,c.z+delta));if(z===c.z)return;c={...c,z,x:proj.points[index][0],y:proj.points[index][1]};renderMap();updateMarker()}
+ slider.type='range';slider.min='0';slider.max=String(Math.max(1,times.at(-1)-times[0]));slider.step='1';slider.setAttribute('aria-label','Tempo da viagem');slider.addEventListener('input',()=>{const timestamp=times[0]+Number(slider.value);pause();choose(mapClosestIndex(times,timestamp),true)});
+ const previous=btn('‹',()=>{pause();choose(index-1,true)}),next=btn('›',()=>{pause();choose(index+1,true)});previous.setAttribute('aria-label','Ponto anterior');next.setAttribute('aria-label','Ponto seguinte');
+ const play=btn('▶ Replay',()=>playing?pause():startReplay(),'primary'),restart=btn('↺',()=>{pause();choose(0,true)}),followButton=btn('Seguir carro',()=>{setFollow(!follow);if(follow){c={...c,x:proj.points[index][0],y:proj.points[index][1]};renderMap();updateMarker()}});
+ restart.setAttribute('aria-label','Voltar ao início');const rate=select('Velocidade de replay',[[1,'1×'],[5,'5×'],[10,'10×'],[20,'20×']],prefs.rate,v=>{prefs.rate=Number(v);lastTick=performance.now();saveRouteMapPrefs(prefs)});
+ replay.append(play,restart,rate,followButton);setFollow(true);
+ const timeline=el('div','route-map-timeline'),readout=el('div','route-map-readout');readout.append(stamp,metricReadout);timeline.append(previous,slider,next);info.append(readout,timeline,replay,note);mapPanel.append(options,toolbar,surface,status,legend,legendKey,info);wrap.append(mapPanel,chartPanel);
+ function setFollow(value){follow=value;followButton.setAttribute('aria-pressed',String(follow))}
+ function renderLegend(){legend.replaceChildren();legend.hidden=!style.bins.length;for(const b of style.bins){const cell=el('div','legend-bin'),swatch=el('i');swatch.style.background=b.color;cell.append(swatch,el('span','',round(b.low,style.metric==='fuel'?1:0)+'–'+round(b.high,style.metric==='fuel'?1:0)));legend.append(cell)}legendKey.textContent=(style.metric==='plain'?'Percurso GPS':style.bins.length?style.label+' ('+style.unit+') · escala desta viagem · cinzento: sem telemetria':style.label+' · sem amostras registadas')+(data.gaps.length?' · âmbar tracejado: falha GPS':'')}
+ function zoom(delta,anchor=null){const z=Math.max(0,Math.min(19,c.z+delta));if(z===c.z)return;if(anchor){const old=256*2**c.z,scale=256*2**z;c={...c,z,x:c.x+(anchor[0]-c.w/2)*(1/old-1/scale),y:Math.max(0,Math.min(1,c.y+(anchor[1]-c.h/2)*(1/old-1/scale)))};setFollow(false)}else c={...c,z,x:proj.points[index][0],y:proj.points[index][1]};renderMap();updateMarker()}
  function renderMap(){
-  svg=mapSvg(data,proj,c,token,true);surface.replaceChildren(svg);
+  svg=mapSvg(data,proj,c,token,true,{theme:prefs.theme,colors:style.colors});surface.replaceChildren(svg);
   status.textContent=token?'© OpenStreetMap contributors · openstreetmap.org/copyright':'GPS offline · sem ruas de fundo';
   if(token){for(const img of svg.querySelectorAll('.route-base-tile'))img.addEventListener('error',()=>{status.textContent='© OpenStreetMap contributors · algumas ruas indisponíveis'})}
-  svg.addEventListener('click',e=>{const rect=svg.getBoundingClientRect();if(!rect.width||!rect.height)return;const x=(e.clientX-rect.left)*c.w/rect.width,y=(e.clientY-rect.top)*c.h/rect.height;let best=0,dist=Infinity;for(let i=0;i<proj.points.length;i++){const p=mapScreen(proj.points[i],c),d=(p[0]-x)**2+(p[1]-y)**2;if(d<dist){dist=d;best=i}}if(dist<=1600)choose(best,true)});
  }
- function updateMarker(){const p=mapScreen(proj.points[index],c),marker=svg.querySelector('.route-map-marker');marker?.setAttribute('cx',String(p[0]));marker?.setAttribute('cy',String(p[1]));previous.disabled=index===0;next.disabled=index===data.route.length-1;slider.value=String(index);stamp.textContent=routeTimeLabel(t,data.route[index][0]);note.textContent='Precisão GPS ±'+Math.round(data.route[index][3])+' m'+(data.gaps.length?' · '+data.gaps.length+' falha(s) GPS a tracejado (trajeto desconhecido) · cobertura '+Math.round(data.coverage*100)+'%':'')+(!token&&!online.hidden?' · Carregar ruas envia a área visível ao fornecedor OpenStreetMap.':'')}
- function choose(i,recenter){index=Math.max(0,Math.min(data.route.length-1,i));tripMapSelected=index;const p=mapScreen(proj.points[index],c);if(recenter&&(p[0]<20||p[0]>c.w-20||p[1]<20||p[1]>c.h-20)){c={...c,x:proj.points[index][0],y:proj.points[index][1]};renderMap()}updateMarker();renderCharts()}
+ function updateMarker(){const p=mapScreen(proj.points[index],c),marker=svg.querySelector('.route-map-marker'),gap=playing&&data.gaps.some(g=>g.index===index+1)&&clock-times[index]>Math.max(1000,data.interval*2);marker?.setAttribute('cx',String(p[0]));marker?.setAttribute('cy',String(p[1]));marker?.setAttribute('visibility',gap?'hidden':'visible');previous.disabled=index===0;next.disabled=index===data.route.length-1;slider.value=String(Math.max(0,clock-times[0]));stamp.textContent=routeTimeLabel(t,clock);metricReadout.textContent=gap?'Sem GPS':style.metric==='plain'?'':Number.isFinite(style.values[index])?round(style.values[index],style.metric==='fuel'?1:0)+' '+style.unit:'—';note.textContent=(gap?'A aguardar próxima coordenada real. ':'Precisão GPS ±'+Math.round(data.route[index][3])+' m')+(data.gaps.length?' · '+data.gaps.length+' falha(s) GPS · cobertura '+Math.round(data.coverage*100)+'%':'')+(!token&&!online.hidden?' · Carregar ruas envia a área visível ao fornecedor OpenStreetMap.':'')}
+ function choose(i,recenter,at=null){index=Math.max(0,Math.min(data.route.length-1,i));clock=at??times[index];tripMapSelected=index;const p=mapScreen(proj.points[index],c);if(recenter&&(p[0]<c.w*.2||p[0]>c.w*.8||p[1]<c.h*.2||p[1]>c.h*.8)){c={...c,x:proj.points[index][0],y:proj.points[index][1]};renderMap()}updateMarker();renderCharts()}
+ function pause(){playing=false;if(timer!==null){clearInterval(timer);timer=null}play.textContent='▶ Replay';play.setAttribute('aria-pressed','false');if(svg)updateMarker()}
+ function startReplay(){if(!statsTripDetailsAllowed())return;if(index>=times.length-1)choose(0,true);playing=true;lastTick=performance.now();play.textContent='Ⅱ Pausa';play.setAttribute('aria-pressed','true');timer=setInterval(()=>{if(!wrap.isConnected||!statsTripDetailsAllowed()||document.hidden){pause();return}const now=performance.now(),at=Math.min(times.at(-1),clock+(now-lastTick)*prefs.rate);lastTick=now;choose(mapReplayIndex(times,at),follow,at);if(at>=times.at(-1))pause()},200)}
+ // Drag and pinch are confined to the map. Page scrolling remains available outside it.
+ const pointers=new Map();let gesture=null;
+ function screen(e){const r=surface.getBoundingClientRect();return [(e.clientX-r.left)*c.w/Math.max(1,r.width),(e.clientY-r.top)*c.h/Math.max(1,r.height)]}
+ function snapshot(){const ps=[...pointers.values()];return {center:ps.length>1?[(ps[0][0]+ps[1][0])/2,(ps[0][1]+ps[1][1])/2]:ps[0],distance:ps.length>1?Math.hypot(ps[0][0]-ps[1][0],ps[0][1]-ps[1][1]):0}}
+ surface.addEventListener('pointerdown',e=>{if(e.button!==0&&e.pointerType==='mouse'||pointers.size>=2)return;pause();pointers.set(e.pointerId,screen(e));surface.setPointerCapture?.(e.pointerId);if(!gesture||pointers.size===2)gesture={...snapshot(),pinch:pointers.size===2}});
+ surface.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId)||!gesture||gesture.pinch&&pointers.size<2)return;pointers.set(e.pointerId,screen(e));const g=snapshot(),dx=g.center[0]-gesture.center[0],dy=g.center[1]-gesture.center[1],ratio=gesture.distance?Math.max(.5,Math.min(2,g.distance/gesture.distance)):1;gesture.moved=gesture.moved||Math.hypot(dx,dy)>6||gesture.pinch;gesture.current=g;if(gesture.moved){const r=surface.getBoundingClientRect();svg.style.transform='translate('+dx*r.width/c.w+'px,'+dy*r.height/c.h+'px) scale('+ratio+')'}});
+ function finish(e,cancel=false){if(!pointers.has(e.pointerId))return;const g=gesture,pt=screen(e);pointers.delete(e.pointerId);if(!g)return;if(cancel){pointers.clear();gesture=null;if(svg)svg.style.transform='';return}if(g.pinch&&pointers.size){return}gesture=null;if(svg)svg.style.transform='';if(g.moved||g.pinch){const last=g.current||{center:pt,distance:g.distance},dx=last.center[0]-g.center[0],dy=last.center[1]-g.center[1],delta=g.distance&&last.distance?Math.round(Math.log2(last.distance/g.distance)):0,old=256*2**c.z,z=Math.max(0,Math.min(19,c.z+delta)),scale=256*2**z;c={...c,z,x:c.x+(g.center[0]-c.w/2)/old-(last.center[0]-c.w/2)/scale,y:Math.max(0,Math.min(1,c.y+(g.center[1]-c.h/2)/old-(last.center[1]-c.h/2)/scale))};setFollow(false);renderMap();updateMarker()}else{let best=0,dist=Infinity;for(let i=0;i<proj.points.length;i++){const p=mapScreen(proj.points[i],c),d=(p[0]-pt[0])**2+(p[1]-pt[1])**2;if(d<dist){dist=d;best=i}}if(dist<=1600)choose(best,true)}}
+ surface.addEventListener('pointerup',e=>finish(e));surface.addEventListener('pointercancel',e=>finish(e,true));surface.addEventListener('wheel',e=>{e.preventDefault();pause();zoom(e.deltaY<0?1:-1,screen(e))},{passive:false});
+ const metrics=[[1,'Velocidade','km/h'],[2,'RPM','rpm'],[3,'Caudal de combustível','L/h'],[5,'Temperatura do motor','°C']].map(([key,label,unit])=>({label,unit,pts:tripChartPoints(t,key)}));
  function renderCharts(){
-  const time=data.route[index][0],heading=el('h3','','Telemetria · '+routeTimeLabel(t,time)),grid=el('div','route-graph-grid');
-  const metrics=[[1,'Velocidade','km/h'],[2,'RPM','rpm'],[3,'Caudal de combustível','L/h'],[5,'Temperatura do motor','°C']];
-  for(const [key,label,unit] of metrics){const pts=tripChartPoints(t,key),i=routeSampleIndex(pts,time,t),graph=graphCard(label,unit,pts,'line',i<0?-2:i,j=>{if(!pts[j]||!Number.isFinite(pts[j].value))return;const ts=t.start+pts[j].time*1000,near=mapClosestIndex(data.route.map(p=>p[0]),ts);if(near>=0&&Math.abs(data.route[near][0]-ts)<=Math.max(3000,Math.min(60000,data.interval/2+1000)))choose(near,true)});
+  const time=data.route[index][0],selection=metrics.map(m=>routeSampleIndex(m.pts,time,t)),key=selection.join(',');if(key===lastChartKey)return;lastChartKey=key;
+  const heading=el('h3','','Telemetria · ponto selecionado'),grid=el('div','route-graph-grid');for(let n=0;n<metrics.length;n++){const {label,unit,pts}=metrics[n],i=selection[n],graph=graphCard(label,unit,pts,'line',i<0?-2:i,j=>{if(!pts[j]||!Number.isFinite(pts[j].value))return;const ts=t.start+pts[j].time*1000,near=mapClosestIndex(times,ts);if(near>=0&&Math.abs(times[near]-ts)<=Math.max(3000,Math.min(60000,data.interval/2+1000))){pause();choose(near,true)}});
    if(i<0||!Number.isFinite(pts[i]?.value))graph.append(el('p','sub route-no-sample','Sem amostra neste momento'));grid.append(graph)
-  }
-  chartPanel.replaceChildren(heading,grid)
+  }chartPanel.replaceChildren(heading,grid)
  }
- renderMap();updateMarker();renderCharts();return wrap
+ renderLegend();renderMap();updateMarker();renderCharts();return wrap
 }
 function tripHistoryRoute(t){
  const route=el('div','trip-history-route'),line=el('div','trip-history-line'),endpoints=el('div','trip-history-endpoints');
@@ -2465,7 +2519,7 @@ function tripCard(t){
  top.append(distance,info);main.append(top,tripHistoryRoute(t));map.append(tripMapSlot(t));b.append(main,map);return b
 }
 function tripEconomy(t){const a=[];if(hasFuel(t.powertrain||cfg.car.powertrain)&&t.fuelSeconds>0&&t.fuelDistance>.01)a.push(fuelText(t.fuel*100/t.fuelDistance,cfg.car.fuelUnit));if(hasElectricConsumption(t.powertrain||cfg.car.powertrain)&&t.energyDistance>.01&&t.energyUsed!=null)a.push(energyText(t.energyUsed*100/t.energyDistance,cfg.car.energyUnit));return a.join(' · ')||'—'}
-function refreshStatisticsView(){const host=expanded()?$('carTools'):null,pos=host?host.scrollTop:window.scrollY;drawMyCar();if(host)host.scrollTop=pos;else window.scrollTo(0,pos)}
+function refreshStatisticsView(){if(statsTripDetailsAllowed()&&tripView==='map'&&selectedTripId&&mcRoot.querySelector('.trip-map-detail'))return;const host=expanded()?$('carTools'):null,pos=host?host.scrollTop:window.scrollY;drawMyCar();if(host)host.scrollTop=pos;else window.scrollTo(0,pos)}
 function drivingStatValues(values,car,real,usable,recording){
  const data=real&&usable&&recording?values:{};
  const metric=(key,unit,n=0)=>Number.isFinite(data[key])?data[key].toFixed(n)+unit:'—';

@@ -82,6 +82,47 @@ const gapData=tripMapData(routeWithGap);
 check(gapData.complete&&gapData.gaps.length===1&&gapData.coverage>.9,'minor gap does not hide a recorded route');
 const gapProjection=mapProjectData(gapData),gapSvg=mapSvg(gapData,gapProjection,mapCamera(gapProjection.points));
 check(gapSvg.innerHTML.includes('stroke-dasharray="5 6"'),'unknown route gap rendered dashed');
+check(mapReplayIndex([1000,2000,4000],3000)===1,'replay waits for the next real GPS timestamp');
+check(mapReplayIndex([1000,2000,4000],4000)===2,'replay reaches the actual final point');
+const coloredTrip={...routeTrip,samplesV2:[[0,0,800,0,0,80],[10,50,1800,1,0,85],[20,100,2800,4,0,90]]};
+const metricStyle=mapMetricStyle(coloredTrip,tripMapData(coloredTrip),'speed');
+check(metricStyle.values.join(',')==='0,50,100'&&metricStyle.colors[1]!==metricStyle.colors[2],'real synchronized speed values generate segment colors');
+check(mapMetricStyle({...coloredTrip,samplesV2:[]},tripMapData(coloredTrip),'speed').colors.every(c=>c==='#8996a3'),'missing data is neutral rather than fabricated');
+check(mapMetricStyle(coloredTrip,tripMapData(coloredTrip),'plain').colors.length===0,'uniform mode has no metric colors');
+const lightSvg=mapSvg(tripMapData(coloredTrip),mapProjectData(tripMapData(coloredTrip)),mapCamera(mapProjectData(tripMapData(coloredTrip)).points),'',true,{theme:'light',colors:metricStyle.colors});
+check(lightSvg.innerHTML.includes('#e8ebee')&&lightSvg.innerHTML.includes(metricStyle.colors[1]),'light map with color coded route');
+tripMapSelected=0;
+const mapDetail=tripMapDetail(coloredTrip),detailControls=flatten(mapDetail);
+const getControl=label=>detailControls.find(e=>e.attrs['aria-label']===label);
+const detailTheme=getControl('Tema do mapa'),detailMetric=getControl('Cor do percurso'),detailRate=getControl('Velocidade de replay'),detailSlider=getControl('Tempo da viagem');
+check(detailTheme&&detailMetric&&detailRate&&detailSlider,'map detail mounts selectable theme, metric, playback rate and time scrub');
+detailTheme.value='light';detailTheme.onchange();
+check(find(mapDetail,'route-map-surface').children[0].attrs['data-theme']==='light'&&routeMapPrefs().theme==='light','map theme updates and persists');
+detailMetric.value='rpm';detailMetric.onchange();
+check(find(mapDetail,'route-map-key').text.includes('RPM'),'metric switch updates legend');
+detailRate.value='5';detailRate.onchange();
+const replayControl=detailControls.find(e=>e.text==='▶ Replay');replayControl.onclick();
+fakeNow=2100;fakeTimer();
+check(tripMapSelected===1&&replayControl.text==='Ⅱ Pausa','timestamp-based replay advances to a real point and updates UI');
+fakeNow=4500;fakeTimer();
+check(tripMapSelected===2&&fakeTimer===null&&replayControl.text==='▶ Replay','replay ends at the recorded arrival and stops timer');
+detailSlider.value='0';detailSlider.events.input();
+check(tripMapSelected===0,'scrubbing reselects an actual GPS coordinate');
+const mapSurface=find(mapDetail,'route-map-surface'),detailZoom=getControl('Ver detalhe da estrada no ponto selecionado'),initialMap=mapSurface.children[0].innerHTML;
+detailZoom.onclick();
+check(mapSurface.children[0].innerHTML!==initialMap,'detail zoom changes the map camera');
+const zoomedMap=mapSurface.children[0].innerHTML;
+mapSurface.events.pointerdown({pointerId:1,pointerType:'touch',clientX:320,clientY:180,button:0});
+mapSurface.events.pointermove({pointerId:1,pointerType:'touch',clientX:390,clientY:200});
+mapSurface.events.pointerup({pointerId:1,pointerType:'touch',clientX:390,clientY:200});
+check(mapSurface.children[0].innerHTML!==zoomedMap&&detailControls.find(e=>e.text==='Seguir carro').attrs['aria-pressed']==='false','drag pans map and disengages follow');
+check(!mapSurface.children[0].innerHTML.includes('/studio/maptiles/'),'offline map does not request external tiles by default');
+
+replayControl.onclick();projectionMode=true;projectionHistory=false;fakeNow+=500;fakeTimer();
+check(fakeTimer===null,'replay stops on parking restriction');
+projectionMode=false;projectionHistory=false;
+
+
 check(!tripMapData({...routeWithGap,routePoints:routeWithGap.routePoints.filter(p=>p[0]<100000||p[0]>150000)}).complete,'major gap remains blocked');
 check(!tripMapData({...routeWithGap,routePoints:routeWithGap.routePoints.filter(p=>p[0]%30000<15000)}).complete,'repeated gaps with low coverage remain blocked');
 
@@ -123,14 +164,14 @@ let activeSaveId='save';const storage=new Map(),localStorage={getItem:k=>storage
 const statsChartPreferences=new Map();let statsChartPoints=[-1,-1,-1],statsChartContext='';
 const fuelUnits=[['l100','L/100 km']],energyUnits=[['kwh100','kWh/100 km']],hasFuel=p=>p!=='bev',hasElectric=p=>p!=='ice',hasElectricConsumption=p=>p==='bev'||p==='phev';
 const round=(v,n=1)=>Number.isFinite(v)?v.toFixed(n):'—',dur=s=>Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m '+Math.floor(s%60)+'s',fuelText=v=>v.toFixed(1)+' L/100 km',energyText=v=>v.toFixed(1)+' kWh/100 km';
-function el(tag,klass='',text=''){const e={tag,klass,text,children:[],style:{},append(...nodes){this.children.push(...nodes)},setAttribute(){},addEventListener(){}};e.classList={add(c){e.klass+=' '+c}};return e}
+function el(tag,klass='',text=''){const e={tag,klass,text,children:[],style:{},attrs:{},events:{},isConnected:true,append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,v){this.events[k]=v},querySelector(){return null},querySelectorAll(){return []},getBoundingClientRect(){return {left:0,top:0,width:640,height:360}}};Object.defineProperty(e,'textContent',{get(){return this.text},set(v){this.text=v}});e.classList={add(c){e.klass+=' '+c}};return e}
 function btn(text,fn,klass=''){const e=el('button',klass,text);e.onclick=fn;return e}
-const document={createElementNS:(ns,tag)=>el(tag)},isCurrentTrip=t=>t.live===true,expanded=()=>false,window={scrollTo(){}};
+let fakeNow=0,fakeTimer=null;const performance={now:()=>fakeNow},setInterval=fn=>{fakeTimer=fn;return 1},clearInterval=()=>{fakeTimer=null};const document={createElementNS:(ns,tag)=>el(tag),hidden:false},isCurrentTrip=t=>t.live===true,expanded=()=>false,window={scrollTo(){}};
 let projectionMode=false,projectionHistory=false,selectedTripId=null,tripView='data',tripMapSelected=0,draws=0;function drawMyCar(){draws++}
 function flatten(node){return [node,...node.children.flatMap(flatten)]}
 function find(node,klass){return flatten(node).find(e=>e.klass.split(' ').includes(klass))}
 `;
-const count=new Function('html',[stubs,extract('function dateKey(','function allStatTrips('),extract('function filterByBounds(','function filteredTrips('),extract('function statDate(','function statsBins('),extract('function statMetrics(','function aggregateTrips('),extract('function statChartDefaults(','function vehiclePicker('),extract('function previousStatsBounds(','function tripChartPoints('),extract('function cleanTripLocation(','function cleanTrip('),extract('function tripStatus(','function refreshStatisticsView('),extract('function graphNumber(','function trendPanel('),js.split('\n').find(l=>l.startsWith('function svgEscape(')),tests].join('\n'))(html);
+const count=new Function('html',[stubs,extract('function dateKey(','function allStatTrips('),extract('function filterByBounds(','function filteredTrips('),extract('function statDate(','function statsBins('),extract('function statMetrics(','function aggregateTrips('),extract('function statChartDefaults(','function vehiclePicker('),extract('function previousStatsBounds(','function tripChartPoints('),extract('function tripChartPoints(','function tripChart('),extract('function cleanTripLocation(','function cleanTrip('),extract('function tripStatus(','function refreshStatisticsView('),extract('function graphNumber(','function trendPanel('),js.split('\n').find(l=>l.startsWith('function svgEscape(')),tests].join('\n'))(html);
 const cleanCheck=new Function('const powertrains=[["ice"]];'+extract('function cleanTripLocation(','function cleanTrips(')+`
  const fix={latitude:38.7,longitude:-9.2,accuracy:20,timestamp:1000,locality:' Localidade A '};
  const raw={id:'a',start:1000,end:2000,source:'obd',startLocation:fix,endLocation:{...fix,confirmed:true}};
