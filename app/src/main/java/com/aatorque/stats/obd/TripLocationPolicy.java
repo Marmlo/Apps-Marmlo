@@ -24,10 +24,10 @@ public final class TripLocationPolicy {
 
     /** Actual GPS fixes only. Bound storage and keep the beginning and most recent point. */
     public static final class Route {
-        public static final int MAX_POINTS = 1200;
+        public static final int MAX_POINTS = 3600;
         private final long started;
         private final java.util.ArrayList<Fix> points = new java.util.ArrayList<>();
-        private long interval = 1000;
+        private long interval = 200;
         private Fix last;
         public Route(long started) { this.started=started; }
         public void observe(Fix fix, long now) {

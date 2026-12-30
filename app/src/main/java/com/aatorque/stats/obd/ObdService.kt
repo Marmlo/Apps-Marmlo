@@ -491,7 +491,15 @@ class ObdService : Service() {
                     trip!!.startLocation=resolved.first;trip!!.endLocation=resolved.second
                 }
             }
-            ObdRuntime.persistSessionDiagnostic(this,token)
+            // Keep non-coordinate GPS diagnostics available even after the tracker closes.
+            val routeCoverage=trip?.route?.snapshot()?.let { points ->
+                val gaps=points.zipWithNext { a,b -> b.timestamp-a.timestamp }
+                JSONObject().put("pointCount",points.size)
+                    .put("durationMs",if(points.size>=2)points.last().timestamp-points.first().timestamp else 0L)
+                    .put("maxGapMs",gaps.maxOrNull()?:0L)
+                    .put("medianIntervalMs",if(gaps.isNotEmpty())gaps.sorted()[gaps.size/2] else 0L)
+            }
+            ObdRuntime.persistSessionDiagnostic(this,token,routeCoverage)
             val reason=if(error!=null)"connection-lost" else if(protection!=null)"protected" else "session-ended"
             if(trip!=null&&!ObdTripJournal.complete(this,trip!!.envelope(reason)))error="Não foi possível finalizar a viagem; checkpoint mantido"
             if(ObdRuntime.valid(token))ObdRuntime.publish(token,ObdRuntime.status(if(error!=null)"error" else if(protection!=null)"protected" else "idle",identity,error?:protection?:"Ligação terminada"))

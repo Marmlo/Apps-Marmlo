@@ -91,10 +91,13 @@ object ObdRuntime {
         val current=lastConnected
         if(current.isEmpty())return runCatching { JSONObject(prefs(c).getString("lastDiagnostic","{}") ?: "{}") }.getOrDefault(JSONObject())
         val f=JSONObject(current)
-        return JSONObject().put("timestamp",f.optLong("timestamp")).put("pids",f.optJSONArray("pids")?:JSONArray()).put("supported",f.optJSONArray("supported")?:JSONArray()).put("fuelLevelStatus",f.optString("fuelLevelStatus")).put("fuelLevelDetail",f.optString("fuelLevelDetail")).put("acceleratorPid",f.optString("acceleratorPid")).put("acceleratorStatus",f.optString("acceleratorStatus")).put("brakePedalStatus",f.optString("brakePedalStatus")).put("controlSamples",f.optJSONObject("controlSamples")?:JSONObject())
+        return JSONObject().put("timestamp",f.optLong("timestamp")).put("pids",f.optJSONArray("pids")?:JSONArray()).put("supported",f.optJSONArray("supported")?:JSONArray()).put("fuelLevelStatus",f.optString("fuelLevelStatus")).put("fuelLevelDetail",f.optString("fuelLevelDetail")).put("acceleratorPid",f.optString("acceleratorPid")).put("acceleratorStatus",f.optString("acceleratorStatus")).put("brakePedalStatus",f.optString("brakePedalStatus")).put("controlSamples",f.optJSONObject("controlSamples")?:JSONObject()).put("routeCoverage",f.optJSONObject("routeCoverage")?:JSONObject())
     }
-    @Synchronized fun persistSessionDiagnostic(c: Context, token: Long) {
-        if(valid(token)&&lastConnected.isNotEmpty())prefs(c).edit().putString("lastDiagnostic",lastSessionDiagnostic(c).toString()).apply()
+    @Synchronized fun persistSessionDiagnostic(c: Context, token: Long, routeCoverage: JSONObject? = null) {
+        if(valid(token)&&lastConnected.isNotEmpty()){
+            if(routeCoverage!=null)lastConnected=JSONObject(lastConnected).put("routeCoverage",routeCoverage).toString()
+            prefs(c).edit().putString("lastDiagnostic",lastSessionDiagnostic(c).toString()).apply()
+        }
     }
     /** One re-arm per user foreground entry; never retry a protected session while parked in the background. */
     @Synchronized fun rearmProtected(c: Context) {

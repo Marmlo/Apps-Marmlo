@@ -1020,7 +1020,7 @@ function cleanTripLocation(p){if(!p||!Number.isFinite(p.latitude)||Math.abs(p.la
 function cleanRoutePoints(points,start,end){
  if(!Array.isArray(points))return [];
  const result=[];let last=0;
- for(const p of points.slice(0,1200)){
+ for(const p of points.slice(0,3600)){
   if(!Array.isArray(p)||p.length!==4||!p.every(Number.isFinite)||p[0]<start-15000||p[0]>end+15000||p[0]<=last||Math.abs(p[1])>90||Math.abs(p[2])>180||p[3]<=0||p[3]>150)continue;
   result.push(p.slice());last=p[0]
  }
@@ -1492,7 +1492,7 @@ function drawThemeOptions(){const target=$('themeOptions'),u=cfg.ui,o=u.themeOpt
 function appearance(){for(const e of observedInstruments){e._painted=false;e._renderKey=null}const u=cfg.ui;u.themeOptions=cleanThemes(u.themeOptions);const o=u.themeOptions[u.theme];document.body.dataset.themeId=u.themeId;rememberTheme(u);$('activeThemeName').textContent=themeLibrary[u.themeId].name;for(const k of ['roundness','border','labels','glow','ticks','frame','stripes','italic','graph','glass','aura','hud','shape','spectrum','motion','preset','rim','light','needle','face','digits','texture'])delete document.body.dataset['theme'+k[0].toUpperCase()+k.slice(1)];for(const [k,v] of Object.entries(o))document.body.dataset['theme'+k[0].toUpperCase()+k.slice(1)]=String(v);document.body.classList.toggle('light',u.background==='white');if(window.AutoTelemetryAndroid)window.AutoTelemetryAndroid.setSystemBars(u.background==='white');document.body.classList.toggle('racing',u.theme==='racing');document.body.classList.toggle('futurista',u.theme==='futurista');document.body.classList.toggle('retro',u.theme==='retro');document.body.style.setProperty('--accent',u.accent);document.body.style.setProperty('--secondary',u.secondary);$('background').value=u.background;$('accent').value=u.accent;$('secondary').value=u.secondary;$('accentHex').textContent=u.accent.toUpperCase();$('secondaryHex').textContent=u.secondary.toUpperCase();document.querySelectorAll('[data-theme]').forEach(b=>{b.classList.toggle('active',b.dataset.theme===u.theme);b.setAttribute('aria-pressed',String(b.dataset.theme===u.theme))});if(!projectionMode||projectionFull){drawThemeLibrary();drawThemeOptions();drawThemePreview()}readings()}
 let editing=false;const mq=matchMedia('(orientation:landscape) and (max-height:600px)');
 const routeLabels={dash:'Dashboards',mycar:'My Car',stats:'Statistics',settings:'Settings'};
-const revlineVersion='v0.20.7';
+const revlineVersion='v0.20.8';
 const routeIcons={
  dash:'<path d="M5.6 19a9 9 0 1 1 12.8 0"/><path d="M6.3 13H8M12 6v1.7M17.7 13H16M12 13l4-4.5M9 19h6"/><circle cx="12" cy="13" r="1.5" fill="currentColor" stroke="none"/>',
  mycar:'<path d="M5 10 6.6 5.8a1.8 1.8 0 0 1 1.7-1.2h7.4a1.8 1.8 0 0 1 1.7 1.2L19 10M5 10h14a2 2 0 0 1 2 2v5H3v-5a2 2 0 0 1 2-2ZM5 17v2.5m14-2.5v2.5M6.5 13.5h2m7 0h2M10.5 15h3"/>',
@@ -2358,12 +2358,14 @@ function mapMedianInterval(times){const ds=times.slice(1).map((v,i)=>v-times[i])
 function tripMapData(t){
  const route=t?.source==='obd'&&!t.fixture?cleanRoutePoints(t.routePoints,t.start,t.end):[];
  const endpoints=[t?.startLocation,!isCurrentTrip(t)?t?.endLocation:null].map(cleanTripLocation);
- const interval=mapMedianInterval(route.map(p=>p[0])),gapLimit=Math.max(15000,Math.min(120000,interval*3));
+ const interval=mapMedianInterval(route.map(p=>p[0])),gapThreshold=Math.max(5000,interval*3),gapLimit=Math.max(30000,Math.min(120000,interval*4));
  const start=t?.start,end=endpoints[1]?.confirmed?endpoints[1].timestamp:t?.end,tolerance=Math.max(15000,Math.min(120000,interval*2));
- const distinct=new Set(route.map(p=>p[1]+','+p[2])).size;
- const complete=!isCurrentTrip(t)&&route.length>=3&&distinct>=3&&route[0][0]-start<=tolerance&&Math.abs(route.at(-1)[0]-end)<=tolerance&&route.slice(1).every((p,i)=>p[0]-route[i][0]<=gapLimit);
- // Never draw an invented line between endpoints or across incomplete coverage.
- return {complete,route:complete?route:[],endpoints,interval};
+ const distinct=new Set(route.map(p=>p[1]+','+p[2])).size,gaps=[];
+ for(let i=1;i<route.length;i++){const duration=route[i][0]-route[i-1][0];if(duration>gapThreshold)gaps.push({index:i,duration})}
+ const span=Math.max(1,(route.at(-1)?.[0]??0)-(route[0]?.[0]??0)),missing=gaps.reduce((sum,g)=>sum+g.duration,0),coverage=Math.max(0,1-missing/span);
+ const complete=!isCurrentTrip(t)&&route.length>=3&&distinct>=3&&route[0][0]-start<=tolerance&&Math.abs(route.at(-1)[0]-end)<=tolerance&&gaps.every(g=>g.duration<=gapLimit)&&coverage>=.85;
+ // Minor interruptions are indicated as unknown straight-line bridges, never recorded road segments.
+ return {complete,route:complete?route:[],endpoints,interval,gaps,coverage};
 }
 function mercatorPoint(lat,lon){const y=Math.max(-85.05112878,Math.min(85.05112878,lat))*Math.PI/180;return [(lon+180)/360,(1-Math.log(Math.tan(y)+1/Math.cos(y))/Math.PI)/2]}
 function mapProjectData(data){
@@ -2393,7 +2395,8 @@ function mapSvg(data,projection,c,token='',interactive=false){
  for(let y=0;y<c.h;y+=40)s+='<path d="M0 '+y+'H'+c.w+'" stroke="#8ba4ad" stroke-opacity=".13"/>';
  if(token&&/^[a-f0-9]{32}$/.test(token)) for(const tile of mapTiles(c))s+='<image class="route-base-tile" href="/studio/maptiles/'+tile.z+'/'+tile.x+'/'+tile.y+'.png?token='+token+'" x="'+tile.left+'" y="'+tile.top+'" width="256" height="256"/>';
  const xy=projection.points.map(p=>mapScreen(p,c));
- if(data.complete&&xy.length){const d=xy.map((p,i)=>(i?'L':'M')+p[0].toFixed(2)+' '+p[1].toFixed(2)).join(' ');
+ if(data.complete&&xy.length){const missing=new Set((data.gaps||[]).map(g=>g.index)),point=p=>p[0].toFixed(2)+' '+p[1].toFixed(2),d=xy.map((p,i)=>(i&&!missing.has(i)?'L':'M')+point(p)).join(' ');
+ for(const i of missing){s+='<path d="M'+point(xy[i-1])+' L'+point(xy[i])+'" stroke="#e7a65a" stroke-width="3" stroke-dasharray="5 6" fill="none" stroke-linecap="round"/>'}
  s+='<path d="'+d+'" stroke="#0a1519" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="'+d+'" stroke="#64e3c2" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'}
  const stops=data.complete?[projection.points[0],projection.points.at(-1)]:projection.endpoints;
  for(let i=0;i<2;i++){if(!stops[i])continue;const [x,y]=mapScreen(stops[i],c);s+='<circle cx="'+x+'" cy="'+y+'" r="9" stroke="#fff" stroke-width="2" fill="'+(i?'#e7a65a':'#246f61')+'"/><text x="'+x+'" y="'+(y+3.5)+'" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">'+(i?'B':'A')+'</text>'}
@@ -2408,7 +2411,7 @@ function openTripMap(t){if(!statsTripDetailsAllowed()||!tripMapData(t).complete)
 function tripMapSlot(t){
  const data=tripMapData(t),p=mapProjectData(data),canOpen=data.complete&&statsTripDetailsAllowed(),box=canOpen?btn('',()=>openTripMap(t),'trip-map-slot map-open'):el('section','trip-map-slot map-unavailable');
  const count=data.endpoints.filter(Boolean).length;box.setAttribute('aria-label',canOpen?'Abrir análise do percurso':data.complete?'Detalhe do percurso disponível quando estacionado':'Percurso indisponível');
- if(p.points.length){box.append(mapSvg(data,p,mapCamera(p.points,320,170)),el('span','map-preview-label',canOpen?'Ver percurso ›':data.complete?'Percurso · detalhe quando estacionado':count+' de 2 localizações · sem percurso completo'))}
+ if(p.points.length){box.append(mapSvg(data,p,mapCamera(p.points,320,170)),el('span','map-preview-label',canOpen?(data.gaps.length?'Ver percurso · falhas GPS ›':'Ver percurso ›'):data.complete?'Percurso · detalhe quando estacionado':count+' de 2 localizações · sem percurso completo'))}
  else box.append(el('strong','','Percurso'),el('span','sub',t.overviewHasRoute?'Percurso guardado · análise quando estacionado':'Sem dados de localização registados.'));
  return box
 }
@@ -2430,7 +2433,7 @@ function tripMapDetail(t){
   if(token){for(const img of svg.querySelectorAll('.route-base-tile'))img.addEventListener('error',()=>{status.textContent='© OpenStreetMap contributors · algumas ruas indisponíveis'})}
   svg.addEventListener('click',e=>{const rect=svg.getBoundingClientRect();if(!rect.width||!rect.height)return;const x=(e.clientX-rect.left)*c.w/rect.width,y=(e.clientY-rect.top)*c.h/rect.height;let best=0,dist=Infinity;for(let i=0;i<proj.points.length;i++){const p=mapScreen(proj.points[i],c),d=(p[0]-x)**2+(p[1]-y)**2;if(d<dist){dist=d;best=i}}if(dist<=1600)choose(best,true)});
  }
- function updateMarker(){const p=mapScreen(proj.points[index],c),marker=svg.querySelector('.route-map-marker');marker?.setAttribute('cx',String(p[0]));marker?.setAttribute('cy',String(p[1]));previous.disabled=index===0;next.disabled=index===data.route.length-1;slider.value=String(index);stamp.textContent=routeTimeLabel(t,data.route[index][0]);note.textContent='Precisão GPS ±'+Math.round(data.route[index][3])+' m'+(!token&&!online.hidden?' · Carregar ruas envia a área visível ao fornecedor OpenStreetMap.':'')}
+ function updateMarker(){const p=mapScreen(proj.points[index],c),marker=svg.querySelector('.route-map-marker');marker?.setAttribute('cx',String(p[0]));marker?.setAttribute('cy',String(p[1]));previous.disabled=index===0;next.disabled=index===data.route.length-1;slider.value=String(index);stamp.textContent=routeTimeLabel(t,data.route[index][0]);note.textContent='Precisão GPS ±'+Math.round(data.route[index][3])+' m'+(data.gaps.length?' · '+data.gaps.length+' falha(s) GPS a tracejado (trajeto desconhecido) · cobertura '+Math.round(data.coverage*100)+'%':'')+(!token&&!online.hidden?' · Carregar ruas envia a área visível ao fornecedor OpenStreetMap.':'')}
  function choose(i,recenter){index=Math.max(0,Math.min(data.route.length-1,i));tripMapSelected=index;const p=mapScreen(proj.points[index],c);if(recenter&&(p[0]<20||p[0]>c.w-20||p[1]<20||p[1]>c.h-20)){c={...c,x:proj.points[index][0],y:proj.points[index][1]};renderMap()}updateMarker();renderCharts()}
  function renderCharts(){
   const time=data.route[index][0],heading=el('h3','','Telemetria · '+routeTimeLabel(t,time)),grid=el('div','route-graph-grid');

@@ -76,6 +76,15 @@ check(flatten(tripRoute(located)).some(e=>e.text==='Localidade B'),'real arrival
 check(find(tripCard(located),'trip-map-slot').children[1].text.startsWith('2 de 2')&&!find(tripCard(located),'trip-map-slot').onclick,'endpoint map cannot open without route');
 const routeTrip={...located,start:1000,end:21000,seconds:20,startLocation:{...fix,timestamp:1000},endLocation:{...fix,timestamp:21000},routePoints:[[1000,38.7,-9.2,10],[11000,38.71,-9.21,12],[21000,38.72,-9.22,15]]};
 check(tripMapData(routeTrip).complete,'complete actual route opens');
+// Synthetic reproduction of the observed 17.443-second GPS gap (no private route data).
+const routeWithGap={...routeTrip,start:1000,end:301000,endLocation:{...fix,confirmed:true,timestamp:301000},routePoints:Array.from({length:301},(_,i)=>[1000+i*1000,38.7+i*.00001,-9.2,10]).filter(p=>!(p[0]>100000&&p[0]<118000))};
+const gapData=tripMapData(routeWithGap);
+check(gapData.complete&&gapData.gaps.length===1&&gapData.coverage>.9,'minor gap does not hide a recorded route');
+const gapProjection=mapProjectData(gapData),gapSvg=mapSvg(gapData,gapProjection,mapCamera(gapProjection.points));
+check(gapSvg.innerHTML.includes('stroke-dasharray="5 6"'),'unknown route gap rendered dashed');
+check(!tripMapData({...routeWithGap,routePoints:routeWithGap.routePoints.filter(p=>p[0]<100000||p[0]>150000)}).complete,'major gap remains blocked');
+check(!tripMapData({...routeWithGap,routePoints:routeWithGap.routePoints.filter(p=>p[0]%30000<15000)}).complete,'repeated gaps with low coverage remain blocked');
+
 check(!tripMapData({...routeTrip,end:200000,endLocation:{...fix,timestamp:200000}}).complete,'missing arrival coverage cannot open');
 check(!tripMapData({...routeTrip,routePoints:routeTrip.routePoints.slice(0,2)}).complete,'two fixes are not a complete route');
 check(!tripMapData({...routeTrip,live:true}).complete,'no completed route from active trip');
